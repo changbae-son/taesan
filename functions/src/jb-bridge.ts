@@ -612,13 +612,17 @@ export const jbKiwoomKeysSet = functions
 interface ScreenerFilters {
   enableS: boolean;
   enableS2: boolean;
-  s2VolumeMinEok: number; // S2 거래대금 양봉 기준 (억). 기본 5000.
+  s2VolumeMinEok: number; // S2 거래대금 양봉 기준 (억). 기본 3000.
 }
 
-// S2 거래대금 기준 정규화 — 안전범위 [1000, 100000]억, 기본 5000
+// S2 거래대금 기준 — Firestore 필드는 s2VolEok (2026-11-17 단일 기준 전환 시 리셋,
+//   구 s2VolumeMinEok는 폐지된 "1조 티어 대금" 의미라 읽지 않음). API 필드명은 유지.
+const S2_VOL_DEFAULT_EOK = 3000;
+
+// S2 거래대금 기준 정규화 — 안전범위 [1000, 100000]억, 기본 3000
 function normalizeVolEok(v: unknown): number {
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return 5000;
+  if (!Number.isFinite(n) || n <= 0) return S2_VOL_DEFAULT_EOK;
   return Math.min(100000, Math.max(1000, Math.round(n)));
 }
 
@@ -630,10 +634,10 @@ async function loadScreenerFilters(): Promise<ScreenerFilters> {
     return {
       enableS: cfg?.enableS !== false,   // undefined/true → true
       enableS2: cfg?.enableS2 !== false, // undefined/true → true
-      s2VolumeMinEok: normalizeVolEok(cfg?.s2VolumeMinEok),
+      s2VolumeMinEok: normalizeVolEok(cfg?.s2VolEok),
     };
   } catch {
-    return {enableS: true, enableS2: true, s2VolumeMinEok: 5000};
+    return {enableS: true, enableS2: true, s2VolumeMinEok: S2_VOL_DEFAULT_EOK};
   }
 }
 
@@ -674,7 +678,7 @@ export const jbScreenerFiltersSet = functions
         if (req.body?.enableS !== undefined) update.enableS = req.body.enableS !== false;
         if (req.body?.enableS2 !== undefined) update.enableS2 = req.body.enableS2 !== false;
         if (req.body?.s2VolumeMinEok !== undefined) {
-          update.s2VolumeMinEok = normalizeVolEok(req.body.s2VolumeMinEok);
+          update.s2VolEok = normalizeVolEok(req.body.s2VolumeMinEok);
         }
         await admin.firestore().collection("settings").doc("telegram_s")
           .set(update, {merge: true}); // 다른 필드(botToken/chatId/toggle) 보존

@@ -11582,7 +11582,7 @@ export const creditMaturityCheck = functions
 // ══════════════════════════════════════════════════════════════════════════════
 //
 // S기법: KOSPI 시총 2조+ → EN20/20 하단선(MA20×0.8) 2% 이내 접근 시 알림
-// S2기법: 2달치 일봉에서 가장 최근 거래대금 5천억+ 양봉일 이후, 하단선 첫 접근 시 알림
+// S2기법: 시총 2조+ 중 가장 최근 거래대금 3천억+ 양봉일 이후, 하단선 첫 접근 시 알림
 // 두 기법 종목 중복 가능 (S+S2 양쪽 모두 표시)
 //
 // Firestore:
@@ -11595,14 +11595,10 @@ export const creditMaturityCheck = functions
 // ══════════════════════════════════════════════════════════════════════════════
 
 const S_MARKET_CAP_MIN_EOK = 20000;   // 2조 = 20,000억원
-const S2_VOLUME_MIN_EOK = 5000;       // 5,000억원 (= 1조 티어 대금 기준, 프리셋으로 조정)
-// S2 시가총액 2단 티어 (2026-09-20 규칙):
-//   ① 대금 ≥ 5천억(설정값) AND 시총 ≥ 1조   → 1조 티어
-//   ② 대금 ≥ 3천억           AND 시총 ≥ 5조  → 5조 티어(대형주는 대금 문턱 완화)
-//   둘 중 하나라도 충족 시 후보. 시총 1조 미만은 대금 무관 제외.
-const S2_TIER1_CAP_EOK = 10000;       // 1조 = 10,000억원
-const S2_TIER2_VOL_EOK = 3000;        // 3,000억원
-const S2_TIER2_CAP_EOK = 50000;       // 5조 = 50,000억원
+// S2 단일 기준 (2026-11-17 규칙, 기존 1조/5조 2단 티어 폐지):
+//   시총 ≥ 2조 AND 거래대금 ≥ 3천억(설정값) 양봉
+const S2_MARKET_CAP_MIN_EOK = 20000;  // 2조 = 20,000억원
+const S2_VOLUME_MIN_EOK = 3000;       // 3,000억원 (기본값, jb-s-web 프리셋으로 조정)
 const S2_LOOKBACK_DAYS = 150;         // 5달치 거래일
 const SCREENER_ALERT_THRESHOLD_PCT = 2.0;
 // 하단선 대비 너무 깊게(-8% 이상) 이탈한 종목은 권리락/액면분할 등으로 밴드(MA20)가
@@ -11841,12 +11837,13 @@ async function sendTelegramSScreener(text: string): Promise<void> {
   }
 }
 
-// S2 거래대금 양봉 기준(억) 로드 — 사용자 설정값(settings/telegram_s.s2VolumeMinEok),
-//   기본 5000, 안전범위 [1000, 100000]. jb-s-web 프리셋 버튼에서 변경.
+// S2 거래대금 양봉 기준(억) 로드 — 사용자 설정값(settings/telegram_s.s2VolEok),
+//   기본 3000, 안전범위 [1000, 100000]. jb-s-web 프리셋 버튼에서 변경.
+//   (구 필드 s2VolumeMinEok는 폐지된 "1조 티어 대금" 의미라 읽지 않음 → 규칙 변경 시 리셋)
 async function loadS2VolumeMinEok(): Promise<number> {
   try {
     const doc = await db.collection("settings").doc("telegram_s").get();
-    const n = Number(doc.data()?.s2VolumeMinEok);
+    const n = Number(doc.data()?.s2VolEok);
     if (!Number.isFinite(n) || n <= 0) return S2_VOLUME_MIN_EOK;
     return Math.min(100000, Math.max(1000, Math.round(n)));
   } catch {
@@ -12047,8 +12044,8 @@ export const sScreenerDailySNow = functions
 async function runSScreenerDailyS2(
   market: "KOSPI" | "KOSDAQ" = "KOSPI",
 ): Promise<{processed: number; eligible: number; market: string}> {
-  const volMinEok = await loadS2VolumeMinEok(); // 1조 티어 거래대금 기준 (기본 5000억, 프리셋 조정)
-  console.log(`[S스크리너] S2기법 ${market} 업데이트 시작 (티어: 시총1조↑=${volMinEok}억, 시총5조↑=${S2_TIER2_VOL_EOK}억)`);
+  const volMinEok = await loadS2VolumeMinEok(); // 거래대금 기준 (기본 3000억, 프리셋 조정)
+  console.log(`[S스크리너] S2기법 ${market} 업데이트 시작 (시총 ${S2_MARKET_CAP_MIN_EOK}억↑ · 대금 ${volMinEok}억↑ 양봉)`);
   const config = await getKiwoomConfig();
   const token = await getAccessToken(config);
 
@@ -12097,13 +12094,11 @@ async function runSScreenerDailyS2(
     if (ma20 <= 0) continue;
     const lowerBand = Math.round(ma20 * 0.8);
 
-    // ── 시가총액 2단 티어 ─────────────────────────────────────────────
-    // 먼저 스캔 하한(3천억)으로 양봉 존재만 확인 → 없으면 시총 조회 생략(호출 절약)
-    const scanFloorEok = Math.min(volMinEok, S2_TIER2_VOL_EOK);
-    const hasAnyBigVol = bars.some((b) => b.tradeValueEok >= scanFloorEok && b.close > b.open);
+    // 먼저 대금 기준 양봉 존재만 확인 → 없으면 시총 조회 생략(호출 절약)
+    const hasAnyBigVol = bars.some((b) => b.tradeValueEok >= volMinEok && b.close > b.open);
     if (!hasAnyBigVol) continue;
 
-    // 시가총액 조회 (현재가 기준) — 티어 판정용
+    // 시가총액 조회 (현재가 기준)
     await new Promise((r) => setTimeout(r, 100));
     const capInfo = await screenerFetchStockInfo(config, token, stk.code);
     const marketCapEok = capInfo?.marketCapEok ?? 0;
@@ -12111,24 +12106,13 @@ async function runSScreenerDailyS2(
       console.log(`[S2] ${stk.code} ${stk.name} 시총 조회 실패 → 이번 스캔 제외(다음 재계산 자가치유)`);
       continue;
     }
-    // 티어별 유효 거래대금 임계: 5조+ → 3천억(설정과 낮은 값), 1~5조 → 설정(기본 5천억)
-    let effVolEok: number;
-    let tier: 1 | 2;
-    if (marketCapEok >= S2_TIER2_CAP_EOK) {
-      effVolEok = Math.min(volMinEok, S2_TIER2_VOL_EOK);
-      tier = 2;
-    } else if (marketCapEok >= S2_TIER1_CAP_EOK) {
-      effVolEok = volMinEok;
-      tier = 1;
-    } else {
-      continue; // 시총 1조 미만 → 대금 무관 제외
-    }
+    if (marketCapEok < S2_MARKET_CAP_MIN_EOK) continue; // 시총 2조 미만 → 제외
 
-    // 가장 최근 유효대금 이상 양봉 찾기 (bars는 최신→오래된 순, idx 작을수록 최근)
+    // 가장 최근 기준대금 이상 양봉 찾기 (bars는 최신→오래된 순, idx 작을수록 최근)
     let bigVolIdx = -1;
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
-      if (b.tradeValueEok >= effVolEok && b.close > b.open) {
+      if (b.tradeValueEok >= volMinEok && b.close > b.open) {
         bigVolIdx = i;
         break;
       }
@@ -12193,8 +12177,7 @@ async function runSScreenerDailyS2(
       close20dAgo: bars[19]?.close ?? 0,
       bigVolDay: bars[bigVolIdx].date,
       bigVolTradeValueEok: bars[bigVolIdx].tradeValueEok,
-      marketCapEok,   // 시총 티어 판정 근거 (억원)
-      tier,           // 1 = 1조↑/5천억, 2 = 5조↑/3천억
+      marketCapEok,   // 시총 (억원)
       types: ["S2"],
       updatedAt: Date.now(),
     });
@@ -12702,7 +12685,6 @@ export const sScreenerCheck = functions
             level,
             types: stk.types,
             marketCapEok: stk.marketCapEok || null,
-            tier: stk.tier ?? null,
             bigVolDay: stk.bigVolDay || null,
             bigVolTradeValueEok: stk.bigVolTradeValueEok || null,
             checkedAt: now,
@@ -12764,7 +12746,7 @@ export const sScreenerCheck = functions
           `현재가: ${cur.toLocaleString()}원${isNxt ? " 🌙<i>NXT</i>" : ""}`,
           `EN하단선(실시간): ${band.toLocaleString()}원`,
           `근접도: ${gapText}`,
-          stk.marketCapEok ? `시총: ${stk.marketCapEok.toLocaleString()}억원${stk.tier === 2 ? " · 5조↑티어" : stk.tier === 1 ? " · 1조↑티어" : ""}` : "",
+          stk.marketCapEok ? `시총: ${stk.marketCapEok.toLocaleString()}억원` : "",
           stk.bigVolDay ? `대량양봉일: ${stk.bigVolDay} (${stk.bigVolTradeValueEok?.toLocaleString() || "?"}억)` : "",
         ].filter(Boolean).join("\n");
 
@@ -12892,7 +12874,7 @@ export const sScreenerCheckNow = functions
             code: stk.code, name: info.name || stk.name,
             currentPrice: info.currentPrice, lowerBand: band, lowerBandDaily: stk.lowerBand, ma20: stk.ma20,
             gap: parseFloat(gap.toFixed(2)), level, types: stk.types,
-            marketCapEok: stk.marketCapEok || null, tier: stk.tier ?? null, bigVolDay: stk.bigVolDay || null,
+            marketCapEok: stk.marketCapEok || null, bigVolDay: stk.bigVolDay || null,
             checkedAt: now,
           });
           // 오늘 알림 이력 기록
