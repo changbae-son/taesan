@@ -6952,9 +6952,23 @@ export const healthCheckCron = functions
         gapNames = (g.fixes || []).map((f: any) => f.name).slice(0, 5);
         dupFixed = Number(g.dupFixed) || 0;
         dupNames = (g.dupFixes || []).map((f: any) => f.name).slice(0, 5);
-        if (gapFixed > 0 || dupFixed > 0) console.log(`[갭보정] 부족 ${gapFixed}종목 · 중복 ${dupFixed}종목`);
+        if (gapFixed > 0 || dupFixed > 0) console.log(`[매도갭] 부족 ${gapFixed}종목 · 중복 ${dupFixed}종목`);
       } catch (e: any) {
-        console.warn(`[갭보정] 실패: ${e.message}`);
+        console.warn(`[매도갭] 실패: ${e.message}`);
+      }
+
+      // 매수 갭 자동 보정: 주문/체결 단위 중복 백필(져스텍 360>180)·누락 교정
+      let buyGapFixed = 0;
+      let buyGapNames: string[] = [];
+      try {
+        const gb = await runBuyGapFix(today.replace(/-/g, ""), true);
+        const bd = Number(gb.buyDupFixed) || 0;
+        const bg = Number(gb.buyGapFixed) || 0;
+        buyGapFixed = bd + bg;
+        buyGapNames = [...(gb.buyDupFixes || []), ...(gb.buyFixes || [])].map((f: any) => f.name).slice(0, 5);
+        if (buyGapFixed > 0) console.log(`[매수갭] 중복 ${bd}종목 · 부족 ${bg}종목`);
+      } catch (e: any) {
+        console.warn(`[매수갭] 실패: ${e.message}`);
       }
 
       const r = await runHealthCheck();
@@ -7011,6 +7025,7 @@ export const healthCheckCron = functions
       msg += `오늘 매매: 매수 ${buyCnt}건 ${buyQty.toLocaleString()}주 · 매도 ${sellCnt}건 ${sellQty.toLocaleString()}주\n`;
       msg += `자동보정: ${fixedCount}종목${fixedNames.length ? ` (${fixedNames.join(", ")})` : ""}\n`;
       msg += `매도갭 보정: 부족 ${gapFixed}건${gapNames.length ? ` (${gapNames.join(", ")})` : ""} · 중복 ${dupFixed}건${dupNames.length ? ` (${dupNames.join(", ")})` : ""}\n`;
+      msg += `매수갭 보정: ${buyGapFixed}건${buyGapNames.length ? ` (${buyGapNames.join(", ")})` : ""}\n`;
       msg += `미분류 매도: 오늘 ${todayUnmapped}건 / 전체 ${totalUnmapped >= 0 ? totalUnmapped : "?"}건`;
       if (todayUnmapped > 0) msg += ` — 종목상세에서 분류 필요`;
       if (failToday > 0) msg += `\n⚠️ 텔레그램 발송실패(오늘): ${failToday}건`;
@@ -7379,6 +7394,132 @@ export const sellGapFix = functions
         const date = (req.query.date as string || "").replace(/-/g, "") ||
           `${kstNow.getFullYear()}${String(kstNow.getMonth() + 1).padStart(2, "0")}${String(kstNow.getDate()).padStart(2, "0")}`;
         const r2 = await runSellGapFix(date, apply);
+        res.json({success: true, applied: apply, ...r2});
+      } catch (e: any) {
+        res.status(500).json({success: false, error: e.message});
+      }
+    });
+  });
+
+// ─── 매수 갭 자동 보정: kt00007(주문 정본) vs 저장 매수 trades ───
+//   주문 단위 백필(0513647=180주) + 체결 단위 중복 백필(합성 id 000000005~8, 합 180주)이
+//   공존해 매수 수량이 2배가 되는 유형(져스텍 3차 360>180). balanceIssues는 totalQuantity를
+//   키움에서 복사하므로 매매내역 합 오류를 못 잡는 사각 → kt00007 주문합과 직접 대조.
+//   ★ 안전핵심: 종목·날짜별 "총 수량 불일치"가 있을 때만 동작(일치하면 ord 정체성 안 건드림).
+//   ① 초과(중복): 저장합 > 키움합 → kt00007이 확인하지 않은 ord(합성 id) 레코드부터 삭제,
+//      저장합이 키움합이 될 때까지. kt00007 확인 ord 레코드는 절대 삭제 안 함.
+//   ② 부족: 저장합 < 키움합 → 누락된 kt00007 주문을 정본 trade로 주입.
+async function runBuyGapFix(dateCompact: string, apply: boolean): Promise<any> {
+  const config = await getKiwoomConfig();
+  const token = await getAccessToken(config);
+  const r = await fetch(`${config.baseUrl}/api/dostk/acnt`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json; charset=utf-8", "authorization": `Bearer ${token}`, "api-id": "kt00007"},
+    body: JSON.stringify({ord_dt: dateCompact, qry_tp: "1", stk_bond_tp: "0", sell_tp: "0", stk_cd: "", fr_ord_no: "", dmst_stex_tp: "%"}),
+  });
+  const data = await r.json() as any;
+  let items: any[] = [];
+  for (const k of Object.keys(data)) {
+    if (Array.isArray(data[k]) && data[k].length > 0) { items = data[k]; break; }
+  }
+  const buys = items.filter((x: any) => String(x.io_tp_nm || "").includes("매수") && parseInt(x.cntr_qty || "0") > 0);
+  // 주문번호(ord_no) 기준 집계 — 한 주문이 여러 체결로 쪼개질 수 있어 ord 단위로 합산
+  const kiwoomByCode: Record<string, {name: string; qty: number; ordQty: Record<string, number>; ordDetail: Record<string, any>}> = {};
+  for (const b of buys) {
+    const code = cleanKiwoomField(b.stk_cd).replace(/^A/, "");
+    const qty = parseInt(b.cntr_qty || "0");
+    const ord = String(b.ord_no || "").trim().replace(/^0+/, ""); // 선행 0 제거로 정규화
+    const price = parseInt(b.cntr_uv || b.cntr_pric || b.ord_uv || "0");
+    const isCredit = String(b.io_tp_nm || "").includes("신용") || String(b.io_tp_nm || "").includes("융자");
+    if (!kiwoomByCode[code]) kiwoomByCode[code] = {name: cleanKiwoomField(b.stk_nm), qty: 0, ordQty: {}, ordDetail: {}};
+    kiwoomByCode[code].qty += qty;
+    if (ord) {
+      kiwoomByCode[code].ordQty[ord] = (kiwoomByCode[code].ordQty[ord] || 0) + qty;
+      // 주문 대표가격(마지막 체결가)·신용여부 — 주입 시 사용
+      kiwoomByCode[code].ordDetail[ord] = {price: price || (kiwoomByCode[code].ordDetail[ord]?.price || 0), credit: isCredit};
+    }
+  }
+  const dateDash = `${dateCompact.slice(0, 4)}-${dateCompact.slice(4, 6)}-${dateCompact.slice(6, 8)}`;
+  const tsnap = await db.collection("trades").where("date", "==", dateDash).where("type", "==", "buy").get();
+  const savedByCode: Record<string, {qty: number; recs: Array<{id: string; ordKey: string; qty: number; price: number}>}> = {};
+  tsnap.forEach((doc) => {
+    const t = doc.data() as any;
+    const code = String(t.code || "").replace(/^A/, "");
+    if (!savedByCode[code]) savedByCode[code] = {qty: 0, recs: []};
+    savedByCode[code].qty += Number(t.quantity) || 0;
+    const m = doc.id.match(/^trade_kiwoom_(.+)_[^_]+$/);
+    const ordKey = (m ? m[1] : "").replace(/^0+/, ""); // 선행 0 제거 정규화 (kt00007과 매칭)
+    savedByCode[code].recs.push({id: doc.id, ordKey, qty: Number(t.quantity) || 0, price: Number(t.price) || 0});
+  });
+
+  const dupFixes: any[] = [];
+  const fixes: any[] = [];
+  for (const [code, kw] of Object.entries(kiwoomByCode)) {
+    const saved = savedByCode[code] || {qty: 0, recs: []};
+    if (saved.qty === kw.qty) continue; // ★ 총량 일치 → 건드리지 않음 (churn 방지)
+
+    if (saved.qty > kw.qty) {
+      // ① 초과(중복): kt00007이 확인하지 않은 ord 레코드부터 삭제
+      const confirmed = new Set(Object.keys(kw.ordQty)); // 키움 정규화 ord 집합
+      const removable = saved.recs.filter((rc) => !confirmed.has(rc.ordKey));
+      // 삭제 우선순위: 합성( fb_/숫자만 아닌 것 포함 ) → 작은 수량 순. 초과분 이하만.
+      removable.sort((a, b) => a.qty - b.qty);
+      let overage = saved.qty - kw.qty;
+      const toRemove: typeof removable = [];
+      for (const rc of removable) {
+        if (overage <= 0) break;
+        if (rc.qty <= overage) { toRemove.push(rc); overage -= rc.qty; }
+      }
+      if (toRemove.length > 0) {
+        dupFixes.push({code, name: kw.name, kiwoomQty: kw.qty, savedQty: saved.qty,
+          removed: toRemove.map((rc) => ({id: rc.id, qty: rc.qty, price: rc.price}))});
+        if (apply) {
+          for (const rc of toRemove) await db.collection("trades").doc(rc.id).delete();
+          try { await reconcileStockPlans(kw.name); } catch (e: any) { console.warn(`[매수중복정리] ${kw.name} reconcile 실패: ${e.message}`); }
+          console.log(`[매수중복정리] ${kw.name}: ${toRemove.length}건 삭제 (합 ${toRemove.reduce((a, f) => a + f.qty, 0)}주)`);
+        }
+      }
+    } else {
+      // ② 부족: 누락된 kt00007 주문 주입
+      const savedOrds = new Set(saved.recs.map((rc) => rc.ordKey).filter(Boolean));
+      const missing = Object.keys(kw.ordQty).filter((o) => !savedOrds.has(o));
+      const actions = missing.map((o) => ({ord: o, qty: kw.ordQty[o], price: kw.ordDetail[o]?.price || 0, credit: !!kw.ordDetail[o]?.credit}))
+        .filter((a) => a.qty > 0 && a.price > 0);
+      // 주입 후 총량이 키움 초과하지 않도록 가드
+      let proj = saved.qty;
+      const safeActions = actions.filter((a) => { if (proj + a.qty <= kw.qty) { proj += a.qty; return true; } return false; });
+      if (safeActions.length > 0) {
+        fixes.push({code, name: kw.name, kiwoomQty: kw.qty, savedQty: saved.qty, inject: safeActions});
+        if (apply) {
+          for (const a of safeActions) {
+            const newId = `trade_kiwoom_${a.ord}_${code}`;
+            await db.collection("trades").doc(newId).set({
+              stockName: kw.name, code, date: dateDash, type: "buy", price: a.price, quantity: a.qty,
+              isCreditTrade: !!a.credit, isKiwoom: true, createdAt: Date.now(), orderNo: a.ord,
+              memo: `kt00007 매수갭보정 (ord ${a.ord})`,
+            });
+          }
+          try { await reconcileStockPlans(kw.name); } catch (e: any) { console.warn(`[매수갭보정] ${kw.name} reconcile 실패: ${e.message}`); }
+          console.log(`[매수갭보정] ${kw.name}: ${safeActions.length}건 주입`);
+        }
+      }
+    }
+  }
+  return {date: dateDash, buyGapFixed: fixes.length, buyFixes: fixes, buyDupFixed: dupFixes.length, buyDupFixes: dupFixes};
+}
+
+// GET /buyGapFix[?apply=true&date=YYYYMMDD] — 매수 갭(중복/부족) 보정. 기본 dry-run.
+export const buyGapFix = functions
+  .region("asia-northeast3")
+  .runWith({vpcConnector: "kiwoom-connector", vpcConnectorEgressSettings: "ALL_TRAFFIC", timeoutSeconds: 300})
+  .https.onRequest((req, res) => {
+    corsHandler(req, res, async () => {
+      try {
+        const apply = String(req.query.apply || "") === "true";
+        const kstNow = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Seoul"}));
+        const date = (req.query.date as string || "").replace(/-/g, "") ||
+          `${kstNow.getFullYear()}${String(kstNow.getMonth() + 1).padStart(2, "0")}${String(kstNow.getDate()).padStart(2, "0")}`;
+        const r2 = await runBuyGapFix(date, apply);
         res.json({success: true, applied: apply, ...r2});
       } catch (e: any) {
         res.status(500).json({success: false, error: e.message});

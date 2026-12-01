@@ -319,30 +319,29 @@ export default function Sidebar({ stocks, selectedId, onSelect, onAdd, onTabChan
     setTimeout(() => { setKiwoomStatus('idle'); setKiwoomMsg(''); }, 5000);
   };
 
-  // 매도갭 즉시 보정: 부분체결 순간 캡처로 매도 수량이 모자란 종목을
-  // kt00007 주문 정본으로 보강 (16:10 자동과 동일 로직, 발견 즉시 수동 실행용)
-  const handleSellGapFix = async () => {
+  // 매매갭 즉시 보정: kt00007 주문 정본 대조로 매도(부족/중복)+매수(중복/부족)를 함께
+  //   교정 (16:10 자동과 동일 로직, 발견 즉시 수동 실행용)
+  const handleGapFix = async () => {
     setKiwoomStatus('loading');
-    setKiwoomMsg('매도갭 검사·보정 중...');
+    setKiwoomMsg('매매갭 검사·보정 중...');
     try {
-      const res = await fetch(
-        'https://asia-northeast3-teasan-f4c17.cloudfunctions.net/sellGapFix?apply=true'
-      );
-      const data = await res.json();
-      if (data.success) {
+      const [sellRes, buyRes] = await Promise.all([
+        fetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/sellGapFix?apply=true').then((r) => r.json()),
+        fetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/buyGapFix?apply=true').then((r) => r.json()),
+      ]);
+      if (sellRes.success || buyRes.success) {
         setKiwoomStatus('success');
-        const gap = data.gapFixed || 0;
-        const dup = data.dupFixed || 0;
-        const gapNm = (data.fixes || []).map((f: { name: string }) => f.name).join(', ');
-        const dupNm = (data.dupFixes || []).map((f: { name: string }) => f.name).join(', ');
-        setKiwoomMsg(
-          gap > 0 || dup > 0
-            ? [gap > 0 ? `부족 보정 ${gap}건 (${gapNm})` : '', dup > 0 ? `중복 삭제 ${dup}건 (${dupNm})` : ''].filter(Boolean).join(' · ')
-            : '매도갭 없음 — 오늘 매도 수량 정합 ✓'
-        );
+        const parts: string[] = [];
+        const sGap = sellRes.gapFixed || 0; const sDup = sellRes.dupFixed || 0;
+        const bDup = buyRes.buyDupFixed || 0; const bGap = buyRes.buyGapFixed || 0;
+        if (sGap > 0) parts.push(`매도부족 ${sGap}건 (${(sellRes.fixes || []).map((f: { name: string }) => f.name).join(', ')})`);
+        if (sDup > 0) parts.push(`매도중복 ${sDup}건 (${(sellRes.dupFixes || []).map((f: { name: string }) => f.name).join(', ')})`);
+        if (bDup > 0) parts.push(`매수중복 ${bDup}건 (${(buyRes.buyDupFixes || []).map((f: { name: string }) => f.name).join(', ')})`);
+        if (bGap > 0) parts.push(`매수부족 ${bGap}건 (${(buyRes.buyFixes || []).map((f: { name: string }) => f.name).join(', ')})`);
+        setKiwoomMsg(parts.length ? parts.join(' · ') : '매매갭 없음 — 오늘 매수·매도 수량 정합 ✓');
       } else {
         setKiwoomStatus('error');
-        setKiwoomMsg(data.error || '갭보정 실패');
+        setKiwoomMsg(sellRes.error || buyRes.error || '갭보정 실패');
       }
     } catch {
       setKiwoomStatus('error');
@@ -570,11 +569,11 @@ export default function Sidebar({ stocks, selectedId, onSelect, onAdd, onTabChan
       <button
         className={styles.kiwoomBtn}
         style={{ marginTop: 4, background: '#546e7a' }}
-        onClick={handleSellGapFix}
+        onClick={handleGapFix}
         disabled={kiwoomStatus === 'loading'}
-        title="오늘 매도 수량을 키움 주문 정본(kt00007)과 대조해 부족분을 즉시 보정 (매일 16:10 자동 실행되는 것과 동일)"
+        title="오늘 매수·매도 수량을 키움 주문 정본(kt00007)과 대조해 부족·중복을 즉시 보정 (매일 16:10 자동 실행되는 것과 동일)"
       >
-        🔧 매도갭 보정
+        🔧 매매갭 보정
       </button>
       {kiwoomMsg && (
         <div
