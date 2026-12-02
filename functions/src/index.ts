@@ -2136,6 +2136,16 @@ async function syncToFirestore(
         tradeBoughtAmt += q * p;
         tradeBoughtQty += q;
       }
+      // 조건 ④: 저장 buyPlans 체결합 ≠ Firestore 매수 trade 합 → buyPlans stale → 재동기화.
+      //   sync가 불완전한 키움 fetch(토큰 장애·부분응답)로 buyPlans를 덮어써 1차 유실 등
+      //   발생(져스텍 10-19 136주 누락, 티엠씨 2차 누락). reconcile(Firestore 정본)로 복원.
+      const filledBuyPlanQty = (Array.isArray(data.buyPlans) ? data.buyPlans : [])
+        .filter((bp: any) => bp.filled)
+        .reduce((a: number, bp: any) => a + (Number(bp.filledQuantity) || Number(bp.quantity) || 0), 0);
+      if (tradeBoughtQty > 0 && filledBuyPlanQty !== tradeBoughtQty) {
+        stocksToReconcile.add(name);
+        return;
+      }
       if (tradeBoughtQty > 0 && stockAvg > 0) {
         const tradesAvg = tradeBoughtAmt / tradeBoughtQty;
         const diff = Math.abs(tradesAvg - stockAvg) / stockAvg;
