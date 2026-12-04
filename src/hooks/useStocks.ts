@@ -51,6 +51,13 @@ function createDefaultStock(name: string): Omit<Stock, 'id'> {
 
 export function recalcStock(stock: Stock, opts?: { trustStoredQty?: boolean }): Stock {
   const s = { ...stock };
+  // ─── 방어적 기본값: 배열 필드가 누락된(undefined) Firestore doc 대응 ───
+  //   일부 doc에 buyPlans/sellPlans/maSells가 없으면 아래 .filter()/.forEach()/.map()이
+  //   TypeError로 터져 매 스냅샷마다 콘솔 에러가 쌓인다. 배열이 있으면 그대로 두므로
+  //   정상 종목 계산(평단/차수/잔고)에는 영향 없음.
+  if (!Array.isArray(s.buyPlans)) s.buyPlans = [];
+  if (!Array.isArray(s.sellPlans)) s.sellPlans = [];
+  if (!Array.isArray(s.maSells)) s.maSells = [];
   const { firstBuyPrice, firstBuyQuantity, rule, bottomPrice } = s;
   // 원본 Firestore totalQuantity (reconcile이 trades 기반으로 계산한 정확값)
   const storedQty = typeof stock.totalQuantity === 'number' ? stock.totalQuantity : null;
@@ -303,6 +310,29 @@ export function useStocks() {
           id: d.id,
           ...d.data(),
         })) as Stock[];
+        // ─── 진단: 배열 필드(buyPlans/sellPlans/maSells)가 누락된 doc 식별 ───
+        //   recalcStock 진입부에서 []로 방어하므로 렌더는 정상이지만, 누락 doc은
+        //   백엔드 reconcile(reconcileStockPlans)로 플랜을 정식 재생성해야 한다.
+        //   (프론트가 Firestore에 직접 백필하면 단일 작성자 원칙 위반 → reconcile이 되돌림)
+        const missingArrayDocs = list
+          .filter((s) =>
+            !Array.isArray((s as any).buyPlans) ||
+            !Array.isArray((s as any).sellPlans) ||
+            !Array.isArray((s as any).maSells)
+          )
+          .map((s) => {
+            const miss: string[] = [];
+            if (!Array.isArray((s as any).buyPlans)) miss.push('buyPlans');
+            if (!Array.isArray((s as any).sellPlans)) miss.push('sellPlans');
+            if (!Array.isArray((s as any).maSells)) miss.push('maSells');
+            return `${s.name || '(무명)'}[${s.id}]: ${miss.join(',')}`;
+          });
+        if (missingArrayDocs.length > 0) {
+          console.warn(
+            `[useStocks] 배열 필드 누락 doc ${missingArrayDocs.length}건 (reconcile 필요):`,
+            missingArrayDocs
+          );
+        }
         // recalcStock 적용: Firestore의 stale totalQuantity/avgPrice를
         // buyPlans/sellPlans 실제 체결 데이터 기반으로 재계산 (매매완료 종목이 진행중으로 보이는 문제 방지)
         setStocks(list.map((s) => {
