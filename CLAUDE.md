@@ -52,8 +52,8 @@ npx firebase deploy --only functions --force --project teasan-f4c17
 1. `reconcileAllStocks` 2회 (멱등성 확인)
 2. 대상 종목 `inspectStockTrades` / `diagByCode`
 3. `diagHealthCheck` → 이상 0이어야 함
-- 그 밖의 진단: `diagValuation`(키움 vs 시스템 평단·수량), `diagSellGap?source=kt00007`, `diagSellDup`, `diagSellDedupV2`(dry-run), `diagCreditCheck`, `buyGapFix`/`sellGapFix`(기본 dry-run, `?apply=true`)
-- 자동 정합: `healthCheckCron`(15:50~16:10)이 `runHoldingsTruth` → 매도갭·매수갭 보정 → 진단 → 텔레그램
+- 그 밖의 진단: `reconcileHoldingsTruth`(키움 vs 시스템 잔고·평단, dry-run 기본), `diagSellGap?source=kt00007`, `diagSellDup`, `diagSellDedupV2`(dry-run), `diagCreditCheck`, `buyGapFix`/`sellGapFix`(기본 dry-run, `?apply=true`)
+- 자동 정합: `healthCheckCron`(평일 16:10)이 `runHoldingsTruth` → 매도갭·매수갭 보정 → 진단 → 텔레그램
 
 ## 작업 방식
 
