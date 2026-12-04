@@ -268,6 +268,13 @@ export default function StockList({ stocks, trades, onSelect }: Props) {
                     const firstBuyQty = getFirstBuyQty(stock);
                     const isManualSell = nextSell && nextSell.percent >= 25;
 
+                    // 룰B 배지 (다음 매수 차수의 룰 우선, 없으면 종목 기본 룰)
+                    const nextBuyRule = (nextBuy && nextBuy.rule) || stock.rule;
+                    const isRuleB = nextBuyRule === 'B' || !!stock.ruleBActive;
+                    // 기준가 근접 막대 (|gap|이 0에 가까울수록 꽉 참) — 빠른 판단용
+                    const buyProx = buyGap !== null ? Math.max(4, Math.min(100, 100 - Math.abs(buyGap) * 8)) : 0;
+                    const sellProx = sellGap !== null ? Math.max(4, Math.min(100, 100 - Math.abs(sellGap) * 8)) : 0;
+
                     const cardClass = stock.buySignal === 'signal' ? styles.cardSignal
                       : stock.buySignal === 'waiting' ? styles.cardWaiting
                       : styles.card;
@@ -292,6 +299,7 @@ export default function StockList({ stocks, trades, onSelect }: Props) {
                       <div
                         key={stock.id}
                         className={cardClass}
+                        style={{ borderLeftColor: color }}
                         onClick={() => onSelect(stock.id)}
                       >
                         {/* 1줄: 종목명 + 금액 + 상태 */}
@@ -316,6 +324,9 @@ export default function StockList({ stocks, trades, onSelect }: Props) {
                             })()}
                             {stock.name}
                             {stock.code && <span className={styles.stockCode}>{stock.code.replace(/^A/, '')}</span>}
+                            {isRuleB && (
+                              <span className={styles.ruleBadgeB} title="룰B: 저점 기준 매수가 (×0.9)">룰B</span>
+                            )}
                             {incomplete && (
                               <span className={styles.incompleteBadge} title="매수 기록 불완전 — 클릭하여 체결 정보 입력">⚠️</span>
                             )}
@@ -432,6 +443,14 @@ export default function StockList({ stocks, trades, onSelect }: Props) {
                               <div className={styles.actionPrice}>
                                 {nextBuy.price.toLocaleString()}
                               </div>
+                              {buyGap !== null && (
+                                <div className={styles.proxBar}>
+                                  <div
+                                    className={`${styles.proxFillBuy} ${Math.abs(buyGap) <= 3 ? styles.proxImminent : ''}`}
+                                    style={{ width: `${buyProx}%` }}
+                                  />
+                                </div>
+                              )}
                             </div>
                           )}
                           {nextSell && (
@@ -466,6 +485,14 @@ export default function StockList({ stocks, trades, onSelect }: Props) {
                               <div className={styles.actionPriceSell}>
                                 {nextSell.price.toLocaleString()}
                               </div>
+                              {sellGap !== null && (
+                                <div className={styles.proxBar}>
+                                  <div
+                                    className={`${styles.proxFillSell} ${Math.abs(sellGap) <= 3 ? styles.proxImminent : ''}`}
+                                    style={{ width: `${sellProx}%` }}
+                                  />
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
