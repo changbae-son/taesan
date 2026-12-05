@@ -280,6 +280,9 @@ export default function App() {
           {activeTab === 'watchlist' && (
             <Watchlist
               items={watchItems}
+              stocks={stocks}
+              onRegisterStock={(name) => { void handleAddStock(name); }}
+              onOpenStock={handleSelectStock}
               onAdd={addWatchItem}
               onRemove={removeWatchItem}
               onUpdatePeakPrice={async (id, peakPrice, peakPriceDate) => {
