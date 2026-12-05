@@ -2560,3 +2560,157 @@
     font-size: 15px;
   }
 }
+
+/* ─────────────────────────────────────────────
+   리디자인 2단계: 상세 헤더 · 관리 패널
+   ───────────────────────────────────────────── */
+.container {
+  max-width: 1200px;
+  font-variant-numeric: tabular-nums;
+}
+
+.navBar {
+  background: #fff;
+  border-color: #e3e7ee;
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 4px 0 14px;
+}
+
+.heroMain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.heroTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.heroName {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #101828;
+}
+
+.heroCode {
+  font-size: 14px;
+  color: #5b6474;
+}
+
+.heroChipBuy,
+.heroChipWarn,
+.heroChipNeutral {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.heroChipBuy { background: #d92d20; color: #fff; }
+.heroChipWarn { background: #fef3e2; color: #b54708; }
+.heroChipNeutral { background: #f1f3f7; color: #5b6474; }
+
+.heroPriceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.heroPrice {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #101828;
+  line-height: 1.15;
+}
+
+.heroUp,
+.heroDown {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.heroUp { color: #d92d20; }
+.heroDown { color: #175cd3; }
+
+.heroSide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.manageBtn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e3e7ee;
+  background: #fff;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manageBtn:hover { background: #f1f3f7; }
+
+.managePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: -4px 0 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #e3e7ee;
+  background: #fff;
+}
+
+.managePanel .ruleToggle { margin: 0; }
+
+.manageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e3e7ee;
+}
+
+.manageItem {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e3e7ee;
+  background: #f1f3f7;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manageActions .deleteBtn { margin-left: auto; }
+
+@media (max-width: 768px) {
+  .heroName { font-size: 22px; }
+  .heroPrice { font-size: 26px; }
+  .heroSide { justify-content: flex-start; }
+}

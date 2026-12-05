@@ -12,6 +12,7 @@ import type { Stock, Trade, Snapshot } from '../types';
 import { recalcStock } from '../hooks/useStocks';
 import { useFeatureFlags } from '../hooks/useFeatureFlags';
 import styles from './StockDetail.module.css';
+import DetailOverview from './DetailOverview';
 
 interface Props {
   stock: Stock;
@@ -36,6 +37,7 @@ export default function StockDetail({
 }: Props) {
   const [local, setLocal] = useState<Stock>(stock);
   const [showBasicInfo, setShowBasicInfo] = useState(false);
+  const [showManage, setShowManage] = useState(false);
   const featureFlags = useFeatureFlags();
   // Phase 1a: 신용 포지션 정보 (featureFlag 뒤에 두어 안전 토글)
   const creditPosition = featureFlags.creditPositionsEnabled
@@ -1493,9 +1495,6 @@ export default function StockDetail({
   const actualTotalAmt = buysByDate.reduce((sum, b) => sum + b.amt, 0);
   const actualAvgPrice = actualTotalQty > 0 ? Math.round(actualTotalAmt / actualTotalQty) : 0;
   const avgPriceDiffers = actualAvgPrice > 0 && Math.abs(actualAvgPrice - local.avgPrice) / (local.avgPrice || 1) > 0.01;
-  const actualProfitPercent = actualAvgPrice > 0
-    ? ((local.currentPrice - actualAvgPrice) / actualAvgPrice) * 100
-    : 0;
 
   // 매도: 개별 체결 순차 매핑 (날짜↑, 같은 날짜는 가격↑)
   // 각 체결 건이 하나의 sellPlan 슬롯과 1:1 대응
@@ -1833,25 +1832,6 @@ export default function StockDetail({
     saveRoundHistorySlots(newSlots);
   };
 
-  // 1차 매수 참고 정보 (헤더 배지용)
-  const firstBuyPlan = local.buyPlans[0];
-  const firstBuyActual = buysByDate[0];
-  const firstBuyRefQty = firstBuyActual?.qty || firstBuyPlan?.filledQuantity || firstBuyPlan?.quantity || 0;
-  const firstBuyRefPrice = firstBuyActual
-    ? Math.round(firstBuyActual.amt / firstBuyActual.qty)
-    : (firstBuyPlan?.filledPrice || firstBuyPlan?.price || 0);
-  const firstBuyRefFilled = !!firstBuyPlan?.filled || !!firstBuyActual;
-
-  // 1차 매도 참고 정보 (첫 번째 체결된 매도)
-  const firstFilledSellIdx = local.sellPlans.findIndex((s, i) => s.filled || !!sellsByDate[i]);
-  const firstSellPlan = firstFilledSellIdx >= 0 ? local.sellPlans[firstFilledSellIdx] : null;
-  const firstSellActual = firstFilledSellIdx >= 0 ? sellsByDate[firstFilledSellIdx] : null;
-  const firstSellRefQty = firstSellActual?.qty || firstSellPlan?.filledQuantity || firstSellPlan?.quantity || 0;
-  const firstSellRefPrice = firstSellActual
-    ? Math.round(firstSellActual.amt / firstSellActual.qty)
-    : (firstSellPlan?.filledPrice || firstSellPlan?.price || 0);
-  const firstSellRefPercent = firstSellPlan?.percent || 0;
-
   // 종목 빠른 전환: 보유 → 매매완료 → 관찰 순으로 정렬
   const sortedNavStocks = [...stocks]
     .filter((s) => s.name && s.name.trim())
@@ -1912,28 +1892,42 @@ export default function StockDetail({
         </span>
       </div>
 
-      {/* 헤더 */}
-      <div className={styles.header}>
-        <h2 className={styles.title}>
-          {local.isCreditTrade && (
-            <span className={styles.creditBadge} title="신용/융자거래 종목">신</span>
-          )}
-          {local.name}
-          {local.code && <span className={styles.codeLabel}>({local.code})</span>}
-        </h2>
-        <span
-          className={styles.badge}
-          style={{
-            background:
-              filledBuys === 0
-                ? '#f0f0f0'
-                : local.totalQuantity === 0
-                ? '#e8f0fe'
-                : '#e8f5e9',
-          }}
-        >
-          {filledBuys === 0 ? '관찰' : local.totalQuantity === 0 ? '완료' : '보유'}
-        </span>
+      {/* 헤더 (리디자인) */}
+      {(() => {
+        const sigLabel = local.buySignal === 'signal' ? '매수 실행'
+          : local.buySignal === 'waiting' ? '양봉 대기'
+          : local.buySignal === 'passed' ? '신호 지남'
+          : filledBuys === 0 ? '관찰' : local.totalQuantity === 0 ? '완료' : '보유';
+        const sigClass = local.buySignal === 'signal' ? styles.heroChipBuy
+          : local.buySignal === 'waiting' ? styles.heroChipWarn
+          : styles.heroChipNeutral;
+        const openP = local.buySignalOpen || 0;
+        const candle = local.buySignal && openP > 0 && local.currentPrice > 0
+          ? ((local.currentPrice - openP) / openP) * 100 : null;
+        return (
+          <div className={styles.hero}>
+            <div className={styles.heroMain}>
+              <div className={styles.heroTitleRow}>
+                <h2 className={styles.heroName}>
+                  {local.isCreditTrade && (
+                    <span className={styles.creditBadge} title="신용/융자거래 종목">신</span>
+                  )}
+                  {local.name}
+                </h2>
+                {local.code && <span className={styles.heroCode}>{local.code.replace(/^A/, '')}</span>}
+                <span className={sigClass}>{sigLabel}</span>
+                {local.rule === 'B' && <span className={styles.heroChipWarn}>룰B 적용 중</span>}
+              </div>
+              <div className={styles.heroPriceRow}>
+                <span className={styles.heroPrice}>{local.currentPrice > 0 ? local.currentPrice.toLocaleString() : '-'}</span>
+                {candle !== null && (
+                  <span className={candle >= 0 ? styles.heroUp : styles.heroDown}>
+                    오늘 {candle > 0 ? '양봉' : candle < 0 ? '음봉' : '보합'} {candle >= 0 ? '+' : '−'}{Math.abs(candle).toFixed(1)}%
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className={styles.heroSide}>
         {/* ✅ 옵션 H: 매도 매핑 불일치 경고 배지 */}
         {(local.mappingAuditDiff || 0) !== 0 && (
           <span
@@ -1987,149 +1981,20 @@ export default function StockDetail({
             </span>
           );
         })()}
-        <button
-          className={styles.deleteBtn}
-          onClick={() => {
-            if (confirm(`"${local.name}" 종목을 삭제하시겠습니까?`)) {
-              onDelete(local.id);
-            }
-          }}
-        >
-          삭제
-        </button>
-      </div>
-
-      {/* 알림 */}
-      {filledBuys >= 4 && (
-        <div className={styles.alertRed}>
-          4차 이상 진입! 비중 관리에 주의하세요.
-        </div>
-      )}
-      {/* 3차 매도 충족 + 룰B 아님 + 기준최고가 없음 → 반자동 전환 보류, 입력 유도 */}
-      {(local.sellsSinceLastBuy || 0) >= 3 && local.rule !== 'B' && !((local.referencePeakPrice || 0) > 0) && (
-        <div className={styles.alertRed}>
-          ⚠️ <strong>3차 매도 달성 — 룰B 자동전환 대기 중</strong>
-          <br />
-          기준 최고가(1차 매수 전 고점)가 없어 자동 전환을 보류했습니다.
-          아래 <strong>매매 규칙 → 룰B</strong> 클릭 후 <strong>시작점(기준 최고가 + 날짜)</strong>을 입력하면 적용됩니다.
-        </div>
-      )}
-      {local.rule === 'B' && (
-        <div className={styles.alertBlue}>
-          룰B 적용 중: 저점 대비 -10%에서 양봉 매수
-          {local.bottomPrice && local.bottomPrice > 0 && (
-            <>
-              <br />
-              추적 저점: <strong>{local.bottomPrice.toLocaleString()}원</strong>
-              {' → '}다음 매수가: <strong>{Math.round(local.bottomPrice * 0.9).toLocaleString()}원</strong>
-            </>
-          )}
-        </div>
-      )}
-      {local.totalQuantity > 0 && effectiveBuys.length === 0 && (
-        <div className={styles.alertOrange}>
-          ⚠️ <strong>매수 기록 불완전</strong> — 매수 내역을 확인할 수 없습니다.
-          <br />
-          기본정보 수정에서 체결 차수의 <strong>체결일·체결가·체결수량</strong>을 입력하면 이 경고가 사라집니다.
-        </div>
-      )}
-
-      {/* 다음 액션 배너 (매매 판단 최우선) */}
-      {(() => {
-        const nextBuy = local.buyPlans.find((b) => !b.filled);
-        const nextSellForBanner = local.sellPlans.find((s, i) => !s.filled && !sellsByDate[i]);
-        const buyGap = nextBuy && local.currentPrice > 0
-          ? ((local.currentPrice - nextBuy.price) / nextBuy.price) * 100
-          : null;
-        const sellGap = nextSellForBanner && local.currentPrice > 0
-          ? ((local.currentPrice - nextSellForBanner.price) / nextSellForBanner.price) * 100
-          : null;
-        const buyUrgent = buyGap !== null && buyGap >= 0 && buyGap <= 3;
-        const sellUrgent = sellGap !== null && sellGap >= -3 && sellGap <= 0;
-
-        if (!nextBuy && !nextSellForBanner) return null;
-
-        return (
-          <div className={styles.actionBanner}>
-            {nextBuy && (
-              <div className={`${styles.bannerBlock} ${styles.bannerBuy} ${buyUrgent ? styles.bannerUrgent : ''}`}>
-                <div className={styles.bannerHeader}>
-                  <span className={styles.bannerIcon}>🎯</span>
-                  <span className={styles.bannerTitle}>다음 매수</span>
-                  <span className={styles.bannerLevel}>{nextBuy.level}차</span>
-                  {firstBuyRefFilled && firstBuyRefQty > 0 && firstBuyRefPrice > 0 && nextBuy.level > 1 && (
-                    <span className={styles.bannerHistory}>
-                      1차 <b>{firstBuyRefQty.toLocaleString()}주</b> @ <b>{firstBuyRefPrice.toLocaleString()}원</b> ✓
-                    </span>
-                  )}
-                  <span className={styles.bannerQtyInline}>
-                    {nextBuy.level}차수량 <b>{nextBuy.quantity.toLocaleString()}주</b>
-                  </span>
-                  {buyGap !== null && (
-                    <span className={`${styles.bannerGap} ${
-                      Math.abs(buyGap) <= 3 ? styles.bannerGapUrgent
-                      : Math.abs(buyGap) <= 5 ? styles.bannerGapClose
-                      : styles.bannerGapFar
-                    }`}>
-                      {buyGap >= 0 ? '+' : ''}{buyGap.toFixed(1)}%
-                    </span>
-                  )}
-                </div>
-                <div className={styles.bannerMainRow}>
-                  <span className={styles.bannerPrice}>
-                    {nextBuy.price.toLocaleString()}
-                    <span className={styles.bannerUnit}>원</span>
-                  </span>
-                  <span className={styles.bannerNowPrice}>
-                    현재 <b>{local.currentPrice.toLocaleString()}</b>
-                    <span className={styles.bannerNowUnit}>원</span>
-                  </span>
-                </div>
-              </div>
-            )}
-            {nextSellForBanner && (
-              <div className={`${styles.bannerBlock} ${styles.bannerSell} ${sellUrgent ? styles.bannerUrgent : ''}`}>
-                <div className={styles.bannerHeader}>
-                  <span className={styles.bannerIcon}>💰</span>
-                  <span className={styles.bannerTitle}>다음 매도</span>
-                  <span className={styles.bannerLevel}>+{nextSellForBanner.percent}%</span>
-                  {nextSellForBanner.percent >= 25 && (
-                    <span className={styles.bannerManual}>수동</span>
-                  )}
-                  {firstSellPlan && firstSellRefQty > 0 && firstSellRefPrice > 0 && firstSellPlan.percent !== nextSellForBanner.percent && (
-                    <span className={styles.bannerHistory}>
-                      +{firstSellRefPercent}% <b>{firstSellRefQty.toLocaleString()}주</b> @ <b>{firstSellRefPrice.toLocaleString()}원</b> ✓
-                    </span>
-                  )}
-                  <span className={styles.bannerQtyInline}>
-                    이번 <b>{nextSellForBanner.quantity.toLocaleString()}주</b> (20%)
-                  </span>
-                  {sellGap !== null && (
-                    <span className={`${styles.bannerGap} ${
-                      Math.abs(sellGap) <= 3 ? styles.bannerGapUrgent
-                      : Math.abs(sellGap) <= 5 ? styles.bannerGapClose
-                      : styles.bannerGapFar
-                    }`}>
-                      {sellGap >= 0 ? '+' : ''}{sellGap.toFixed(1)}%
-                    </span>
-                  )}
-                </div>
-                <div className={styles.bannerMainRow}>
-                  <span className={styles.bannerPrice}>
-                    {nextSellForBanner.price.toLocaleString()}
-                    <span className={styles.bannerUnit}>원</span>
-                  </span>
-                  <span className={styles.bannerNowPrice}>
-                    현재 <b>{local.currentPrice.toLocaleString()}</b>
-                    <span className={styles.bannerNowUnit}>원</span>
-                  </span>
-                </div>
-              </div>
-            )}
+              <button
+                type="button"
+                className={styles.manageBtn}
+                aria-expanded={showManage}
+                onClick={() => setShowManage((v) => !v)}
+              >
+                관리 {showManage ? '▴' : '▾'}
+              </button>
+            </div>
           </div>
         );
       })()}
-
+      {showManage && (
+        <div className={styles.managePanel}>
       {/* 룰 토글 */}
       <div className={styles.ruleToggle}>
         <span className={styles.ruleLabel}>매매 규칙:</span>
@@ -2174,6 +2039,69 @@ export default function StockDetail({
           </span>
         )}
       </div>
+          <div className={styles.manageActions}>
+            <button
+              type="button"
+              className={styles.manageItem}
+              onClick={() => {
+                if (!showBasicInfo) openBasicEdit();
+                setTimeout(() => document.getElementById('basic-info')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+              }}
+            >
+              기본 정보 수정 · 감자/분할 보정
+            </button>
+            <button
+              type="button"
+              className={styles.deleteBtn}
+              onClick={() => {
+                if (confirm(`"${local.name}" 종목을 삭제하시겠습니까?`)) {
+                  onDelete(local.id);
+                }
+              }}
+            >
+              종목 삭제
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 알림 */}
+      {filledBuys >= 4 && (
+        <div className={styles.alertRed}>
+          4차 이상 진입! 비중 관리에 주의하세요.
+        </div>
+      )}
+      {/* 3차 매도 충족 + 룰B 아님 + 기준최고가 없음 → 반자동 전환 보류, 입력 유도 */}
+      {(local.sellsSinceLastBuy || 0) >= 3 && local.rule !== 'B' && !((local.referencePeakPrice || 0) > 0) && (
+        <div className={styles.alertRed}>
+          ⚠️ <strong>3차 매도 달성 — 룰B 자동전환 대기 중</strong>
+          <br />
+          기준 최고가(1차 매수 전 고점)가 없어 자동 전환을 보류했습니다.
+          <strong>관리 → 매매 규칙 → 룰B</strong> 클릭 후 <strong>시작점(기준 최고가 + 날짜)</strong>을 입력하면 적용됩니다.
+        </div>
+      )}
+      {local.totalQuantity > 0 && effectiveBuys.length === 0 && (
+        <div className={styles.alertOrange}>
+          ⚠️ <strong>매수 기록 불완전</strong> — 매수 내역을 확인할 수 없습니다.
+          <br />
+          기본정보 수정에서 체결 차수의 <strong>체결일·체결가·체결수량</strong>을 입력하면 이 경고가 사라집니다.
+        </div>
+      )}
+
+      {/* 오늘 할 일 · 내 포지션 · 가격 지도 (리디자인) */}
+      <DetailOverview
+        stock={local}
+        pendingSells={local.sellPlans.filter((s) => !s.filled)}
+        profitPercent={profitPercent}
+        profitAmount={profitAmount}
+        isTradeCompleted={isTradeCompleted}
+        realizedProfit={realizedProfit}
+        realizedProfitPct={realizedProfitPct}
+        actualAvgPrice={actualAvgPrice}
+        avgPriceDiffers={avgPriceDiffers}
+        filledBuys={filledBuys}
+      />
+
 
       {/* 신용 포지션 정보 박스 (featureFlag.creditPositionsEnabled ON일 때만) */}
       {featureFlags.creditPositionsEnabled && creditPosition && (
@@ -2295,123 +2223,9 @@ export default function StockDetail({
         </div>
       )}
 
-      {/* 통합 요약바 (평균단가 계획/실제 2줄 + 손익 금액) */}
-      <div className={styles.summary}>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>평균단가</span>
-          {avgPriceDiffers ? (
-            <>
-              <span className={styles.summaryValueSmall} style={{ color: '#888' }}>
-                계획 {local.avgPrice.toLocaleString()}
-              </span>
-              <span className={styles.summaryValue} style={{ color: '#d32f2f' }}>
-                실제 {actualAvgPrice.toLocaleString()}
-              </span>
-            </>
-          ) : (
-            <span className={styles.summaryValue} style={{ color: '#ff9800' }}>
-              {(actualAvgPrice || local.avgPrice).toLocaleString()}
-            </span>
-          )}
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>보유수량</span>
-          <span className={styles.summaryValue}>
-            {local.totalQuantity.toLocaleString()}
-          </span>
-        </div>
-        <div className={styles.summaryItem}>
-          {isTradeCompleted ? (
-            <>
-              <span className={styles.summaryLabel} title="총 매도금액 - 총 매수금액 - 키움 표준 수수료/세금 추정">
-                실현손익
-              </span>
-              <span
-                className={styles.summaryValue}
-                style={{ color: realizedProfit >= 0 ? '#d32f2f' : '#1565c0' }}
-              >
-                {realizedProfit >= 0 ? '+' : ''}{realizedProfitPct.toFixed(2)}%
-              </span>
-              <span className={styles.summarySubValue}
-                style={{ color: realizedProfit >= 0 ? '#d32f2f' : '#1565c0' }}>
-                {realizedProfit >= 0 ? '+' : ''}{Math.round(realizedProfit).toLocaleString()}원
-              </span>
-              <span className={styles.summarySubValue}
-                style={{ color: '#aaa', fontSize: '9px' }}
-                title={`매수 ${Math.round(realizedBuyAmt).toLocaleString()}원\n매도 ${Math.round(realizedSellAmt).toLocaleString()}원\n수수료/세금 추정 -${Math.round(realizedFees).toLocaleString()}원`}>
-                수수료 추정 차감 (-{Math.round(realizedFees).toLocaleString()}원)
-              </span>
-            </>
-          ) : (
-            <>
-              <span className={styles.summaryLabel}>평가손익</span>
-              <span
-                className={styles.summaryValue}
-                style={{ color: profitPercent >= 0 ? '#d32f2f' : '#1565c0' }}
-              >
-                {profitPercent >= 0 ? '+' : ''}{profitPercent.toFixed(2)}%
-              </span>
-              {profitAmount !== 0 && (
-                <span className={styles.summarySubValue}
-                  style={{ color: profitAmount >= 0 ? '#d32f2f' : '#1565c0' }}>
-                  {profitAmount >= 0 ? '+' : ''}{Math.round(profitAmount).toLocaleString()}원
-                </span>
-              )}
-              {avgPriceDiffers && (
-                <span className={styles.summarySubValue} style={{ color: '#888', fontSize: '10px' }}>
-                  실제 {actualProfitPercent >= 0 ? '+' : ''}{actualProfitPercent.toFixed(1)}%
-                </span>
-              )}
-            </>
-          )}
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>진입차수</span>
-          <span className={styles.summaryValue}>{filledBuys}차</span>
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>매도횟수</span>
-          <span className={styles.summaryValue}>{local.sellCount}회</span>
-        </div>
-      </div>
-
-      {/* 이동평균선 표시 */}
-      {local.currentPrice > 0 && (local.ma20 || local.ma60 || local.ma120) && (
-        <div className={styles.maBar}>
-          {([
-            { label: 'MA20', val: local.ma20 },
-            { label: 'MA60', val: local.ma60 },
-            { label: 'MA120', val: local.ma120 },
-          ] as { label: string; val?: number }[])
-            .filter((m) => (m.val ?? 0) > 0)
-            .map((m) => {
-              const gap = (((local.currentPrice - (m.val ?? 0)) / (m.val ?? 1)) * 100);
-              const isNear = Math.abs(gap) <= 4;
-              const isAbove = gap >= 0;
-              return (
-                <div
-                  key={m.label}
-                  className={`${styles.maChip} ${isNear ? (isAbove ? styles.maChipNearAbove : styles.maChipNearBelow) : ''}`}
-                >
-                  <span className={styles.maChipLabel}>{m.label}</span>
-                  <span className={styles.maChipPrice}>{(m.val ?? 0).toLocaleString()}</span>
-                  <span
-                    className={styles.maChipGap}
-                    style={{ color: isAbove ? '#c62828' : '#1565c0' }}
-                  >
-                    {isAbove ? '+' : ''}{gap.toFixed(1)}%
-                  </span>
-                </div>
-              );
-            })}
-          {local.maCalcDate && (
-            <span className={styles.maCalcDate}>{local.maCalcDate} 기준</span>
-          )}
-        </div>
-      )}
 
       {/* 기본 정보 (접이식) */}
-      <div className={styles.card}>
+      <div className={styles.card} id="basic-info">
         <div
           className={styles.collapseHeader}
           onClick={() => {

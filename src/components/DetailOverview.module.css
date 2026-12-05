@@ -1,0 +1,339 @@
+/* 종목 상세 상단 (리디자인 2단계) — 상승·매수 빨강 / 하락·매도 파랑 */
+.root {
+  --surface: #ffffff;
+  --surface2: #f1f3f7;
+  --bg: #f4f6f9;
+  --border: #e3e7ee;
+  --text: #101828;
+  --muted: #5b6474;
+  --warn: #b54708;
+  --warnTint: #fef3e2;
+  --onBuy: #ffffff;
+  --gain: #d92d20;
+  --loss: #175cd3;
+  --buy: #d92d20;
+  --sell: #175cd3;
+  --buyTint: #fdedec;
+  --sellTint: #eaf2ff;
+
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 16px;
+}
+
+.gain { color: var(--gain); }
+.loss { color: var(--loss); }
+.buy { color: var(--buy); }
+.sell { color: var(--sell); }
+.muted { color: var(--muted); }
+.buyStrong { color: var(--buy); font-weight: 700; }
+.sellStrong { color: var(--sell); font-weight: 700; }
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.decision { flex: 2 1 520px; }
+.position { flex: 1 1 320px; }
+.ladderCard { flex: 1 1 100%; gap: 10px; }
+
+.toneBuy { border: 1.5px solid var(--buy); }
+.toneWarn { border: 1.5px solid var(--warn); }
+.toneSell { border: 1.5px solid var(--sell); }
+
+.decisionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.chipBuy,
+.chipWarn,
+.chipSell,
+.chipNeutral {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.chipBuy { background: var(--buy); color: var(--onBuy); }
+.chipWarn { background: var(--warnTint); color: var(--warn); }
+.chipSell { background: var(--sell); color: var(--onBuy); }
+.chipNeutral { background: var(--surface2); color: var(--muted); }
+
+.headline {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.miniTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.orderStats,
+.posGrid {
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.orderStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.posGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+
+.orderStats dt,
+.posGrid dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.orderStats dd,
+.posGrid dd { margin: 0; }
+
+.big {
+  margin-top: 2px !important;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.mid {
+  margin-top: 2px !important;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.small {
+  margin-top: 2px !important;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sub.gain { color: var(--gain); }
+.sub.loss { color: var(--loss); }
+
+.checklist {
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.checklist li {
+  display: flex;
+  gap: 8px;
+}
+
+.checklist b { font-weight: 600; }
+
+.ok { color: var(--buy); font-weight: 700; flex: none; }
+.no { color: var(--muted); font-weight: 700; flex: none; }
+.info { color: var(--muted); font-weight: 700; flex: none; }
+
+.nextGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.nextBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface2);
+  min-width: 0;
+}
+
+.nextLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.nextMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.nextMain b { font-size: 17px; }
+
+.maBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.maGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.maBox,
+.maAbove {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface2);
+  font-size: 14px;
+  min-width: 0;
+}
+
+.maAbove { background: var(--sellTint); }
+
+.maLabel,
+.maGap {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.maAbove .maLabel { color: var(--sell); font-weight: 600; }
+.maAbove .maGap { color: var(--sell); }
+
+/* 가격 지도 */
+.ladder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+}
+
+.ladderLine {
+  position: absolute;
+  left: 97px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: var(--border);
+}
+
+.ladderRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 80px 36px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.ladderRow > span:last-child {
+  min-width: 56px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ladderCur { background: var(--surface2); font-weight: 700; }
+.ladderHit { background: var(--buyTint); font-weight: 600; }
+
+.ladderPrice { text-align: right; }
+.lp_sell { color: var(--sell); }
+.lp_buy { color: var(--buy); }
+.lp_ma { color: var(--muted); }
+.lp_ref { color: var(--text); }
+.lp_cur { color: var(--text); font-size: 15px; }
+
+.ladderDotCell {
+  display: flex;
+  justify-content: center;
+}
+
+.ladderDot {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid;
+}
+
+.ld_sell { background: var(--sell); border-color: var(--sell); }
+.ld_buy { background: var(--buy); border-color: var(--buy); }
+.ld_ma { background: var(--surface); border-color: var(--muted); }
+.ld_ref { background: var(--surface); border-color: var(--text); width: 10px; height: 10px; }
+.ld_cur { background: var(--text); border-color: var(--surface); width: 18px; height: 18px; }
+
+.ladderLabel {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ladderText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tagBuy,
+.tagSell {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--onBuy);
+}
+
+.tagBuy { background: var(--buy); }
+.tagSell { background: var(--sell); }
+
+@media (max-width: 768px) {
+  .card { padding: 16px; }
+  .decision,
+  .position { flex-basis: 100%; }
+  .orderStats { gap: 8px; }
+  .big { font-size: 21px; }
+  .nextGrid { grid-template-columns: 1fr; }
+  .ladderLine { left: 83px; }
+  .ladderRow { grid-template-columns: 66px 34px minmax(0, 1fr) auto; }
+}
