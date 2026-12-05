@@ -1,0 +1,597 @@
+/* 상단 메뉴바 + 휴대폰 하단 탭바 (리디자인 3단계) — 상승·매수 빨강 / 하락·매도 파랑 */
+.bar,
+.bottom,
+.sheetBack {
+  --surface: #ffffff;
+  --surface2: #f1f3f7;
+  --bg: #f4f6f9;
+  --border: #e3e7ee;
+  --text: #101828;
+  --muted: #5b6474;
+  --accent: #14213d;
+  --accentText: #ffffff;
+  --warn: #b54708;
+  --warnTint: #fef3e2;
+  --buy: #d92d20;
+  --buyTint: #fdedec;
+  --live: #12b76a;
+  --dotOff: #d5dae3;
+  --okTint: #e7f6ee;
+  --ok: #0a7a43;
+
+  color: var(--text);
+  font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 28px;
+  min-height: 60px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted { color: var(--muted); }
+
+.bar button,
+.bottom button,
+.sheetBack button { font-family: inherit; }
+
+.bar button:focus-visible,
+.bottom button:focus-visible,
+.sheet button:focus-visible,
+.bar input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* ── 로고 ── */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accentText);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brandName {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.syncOk,
+.syncBusy {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.syncOk { background: var(--live); }
+.syncBusy { background: #f79009; }
+
+/* ── 메뉴 ── */
+.nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav::-webkit-scrollbar { display: none; }
+
+.navItem,
+.navOn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 19px 0 17px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.navItem:hover { color: var(--text); }
+
+.navOn {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom-color: var(--text);
+}
+
+.badge,
+.badgeBuy,
+.badgeWarn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.badge { background: var(--surface2); color: var(--muted); }
+.badgeBuy { background: var(--buy); color: #fff; }
+.badgeWarn { background: var(--warnTint); color: var(--warn); }
+
+/* ── 오른쪽 도구 ── */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.market {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.market b { color: var(--text); font-weight: 600; }
+
+.liveDot,
+.offDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.liveDot { background: var(--live); animation: pulse 1.4s ease-in-out infinite; }
+.offDot { background: var(--dotOff); }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .liveDot { animation: none; } }
+
+.btn,
+.btnPrimary,
+.iconBtn,
+.iconBtnMobile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover { background: var(--surface2); }
+
+.btnPrimary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accentText);
+}
+
+.btn:disabled,
+.btnPrimary:disabled { opacity: 0.5; cursor: default; }
+
+.iconBtn { width: 40px; padding: 0; border: 0; background: transparent; }
+.iconBtnMobile { display: none; }
+
+/* ── 종목 검색 ── */
+.searchWrap { position: relative; }
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  width: 190px;
+}
+
+.search:focus-within { border-color: var(--text); }
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.results {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 280px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+}
+
+.result,
+.resultOn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resultOn { background: var(--surface2); }
+
+.resultName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result .muted,
+.resultOn .muted { font-size: 12px; }
+
+.tag,
+.tagHeld {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.tagHeld { background: var(--accent); color: var(--accentText); }
+
+.noResult {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 240px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+}
+
+/* ── 종목 추가 ── */
+.addWrap { position: relative; }
+
+.addPop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.16);
+}
+
+.fieldLabel { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+.input {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.input:focus { outline: 2px solid var(--text); outline-offset: -1px; }
+
+.hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+.addBtns { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ── 키움 메시지 ── */
+.msg,
+.msgOk,
+.msgError {
+  padding: 8px 28px;
+  font-size: 13px;
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+
+.msg { background: var(--surface2); color: var(--muted); }
+.msgOk { background: var(--okTint); color: var(--ok); }
+.msgError { background: var(--buyTint); color: var(--buy); }
+
+.mobileSearch { display: none; }
+
+.deskOnly { display: block; }
+.deskOnlyFlex { display: flex; }
+
+/* ── 하단 탭바 (휴대폰 전용) ── */
+.bottom { display: none; }
+.sheetBack { display: none; }
+
+/* 넓은 화면: 메뉴가 길면 버튼 글자 숨김 */
+@media (max-width: 1500px) {
+  .tools .btn .btnText { display: none; }
+  .tools .btn { width: 38px; padding: 0; }
+}
+
+/* 중간 폭: 메뉴를 두 번째 줄로 */
+@media (max-width: 1180px) {
+  .inner { gap: 0 16px; }
+  .tools { margin-left: auto; }
+  .nav { order: 3; flex-basis: 100%; border-top: 1px solid var(--border); }
+  .navItem,
+  .navOn { padding: 12px 0 10px; }
+}
+
+@media (max-width: 768px) {
+  .inner {
+    padding: 0 8px 0 16px;
+    min-height: 56px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .nav,
+  .deskOnly,
+  .deskOnlyFlex,
+  .marketSub { display: none; }
+
+  .tools { padding: 0; gap: 2px; margin-left: auto; }
+  .market { margin-right: 4px; }
+  .btnText { display: none; }
+
+  .tools .btn,
+  .tools .btnPrimary,
+  .iconBtnMobile {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+  }
+
+  .tools .btnPrimary { color: var(--text); }
+
+  .mobileSearch {
+    display: block;
+    padding: 0 16px 12px;
+  }
+
+  .mobileSearch .search { width: 100%; height: 44px; }
+  .mobileSearch .search input { font-size: 16px; }
+  .mobileSearch .results,
+  .mobileSearch .noResult { left: 0; right: 0; width: auto; }
+
+  .addPop {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .msg,
+  .msgOk,
+  .msgError { padding: 8px 16px; }
+
+  .bottom {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+
+  .bTab,
+  .bTabOn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .bTabOn { color: var(--text); font-weight: 700; }
+  .bTabOn svg { stroke-width: 2.4; }
+
+  .bIcon { position: relative; display: flex; }
+
+  .bDotBuy,
+  .bDotWarn {
+    position: absolute;
+    top: -5px;
+    left: 14px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    border: 2px solid var(--surface);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+  }
+
+  .bDotBuy { background: var(--buy); color: #fff; }
+  .bDotWarn { background: var(--warn); color: #fff; }
+
+  .sheetBack {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(16, 24, 40, 0.4);
+  }
+
+  .sheet {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-radius: 18px 18px 0 0;
+  }
+
+  .sheetHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+  }
+
+  .sheetGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sheetItem,
+  .sheetItemOn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 52px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .sheetItemOn { border-color: var(--text); background: var(--surface2); }
+
+  .sheetAction {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 52px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .sheetAction .muted { font-size: 12px; font-weight: 400; }
+  .sheetAction:disabled { opacity: 0.5; }
+
+  .syncList {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+  }
+
+  .syncList div { display: flex; justify-content: space-between; gap: 12px; }
+  .syncList dt { color: var(--muted); }
+  .syncList dd { margin: 0; font-weight: 600; }
+}

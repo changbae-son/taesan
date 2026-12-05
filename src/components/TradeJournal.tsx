@@ -429,7 +429,7 @@ export default function TradeJournal({
   // 기존 태그 목록 추출 (자동완성용)
   const allTags = useMemo(() => {
     const counter: Record<string, number> = {};
-    trades.forEach((t) => t.tags.forEach((tag) => (counter[tag] = (counter[tag] || 0) + 1)));
+    trades.forEach((t) => (t.tags || []).forEach((tag) => (counter[tag] = (counter[tag] || 0) + 1)));
     return Object.entries(counter)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10);
@@ -492,7 +492,7 @@ export default function TradeJournal({
       price: trade.price,
       quantity: trade.quantity,
       memo: trade.memo,
-      tagInput: trade.tags.map((t) => `#${t}`).join(' '),
+      tagInput: (trade.tags || []).map((t) => `#${t}`).join(' '),
       isCreditTrade: trade.isCreditTrade === true,
     });
     setFormOpen(true);
@@ -537,7 +537,7 @@ export default function TradeJournal({
   }
   if (filterTag) {
     const k = filterTag.replace('#', '').toLowerCase();
-    filtered = filtered.filter((t) => t.tags.some((tag) => tag.toLowerCase().includes(k)));
+    filtered = filtered.filter((t) => (t.tags || []).some((tag) => tag.toLowerCase().includes(k)));
   }
   if (filterMemo) {
     const k = filterMemo.toLowerCase();
@@ -1208,9 +1208,9 @@ export default function TradeJournal({
 
                     {trade.memo && <p className={styles.tradeMemo}>{trade.memo}</p>}
 
-                    {trade.tags.length > 0 && (
+                    {(trade.tags || []).length > 0 && (
                       <div className={styles.tradeTags}>
-                        {trade.tags.map((tag, i) => (
+                        {(trade.tags || []).map((tag, i) => (
                           <span key={i} className={styles.tag}>
                             #{tag}
                           </span>

@@ -94,40 +94,6 @@
   letter-spacing: -0.02em;
 }
 
-.market {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.market b { color: var(--text); font-weight: 600; }
-
-.liveDot,
-.offDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--live);
-}
-
-.liveDot { animation: pulse 1.4s ease-in-out infinite; }
-.offDot { background: var(--dotOff); }
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .liveDot { animation: none; }
-}
-
 .subtitle {
   margin: 6px 0 0;
   font-size: 13px;

@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import type { Stock, Trade, WatchItem } from '../types';
+import { watchCounts } from '../utils/watchStatus';
 import { useFeatureFlags } from '../hooks/useFeatureFlags';
 import styles from './StockList.module.css';
 
@@ -237,20 +238,6 @@ const GROUP_DEFS: { key: GroupKey; title: string; desc: string; dot: string }[] 
   { key: 'holding', title: '보유', desc: '매도 임박 → 수익권 → 추가 매수 근접 순', dot: 'var(--text)' },
 ];
 
-// 장 상태 (한국시간 기준, 정규장 09:00–15:30)
-function marketStatus(now: Date): { label: string; sub: string; live: boolean } {
-  const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
-  const day = kst.getDay();
-  const mins = kst.getHours() * 60 + kst.getMinutes();
-  if (day === 0 || day === 6) return { label: '휴장', sub: '주말', live: false };
-  if (mins < 9 * 60) return { label: '장 시작 전', sub: '09:00 개장', live: false };
-  if (mins < 15 * 60 + 30) {
-    const left = 15 * 60 + 30 - mins;
-    return { label: '장중', sub: left <= 60 ? `마감 ${left}분 전` : `마감 ${Math.floor(left / 60)}시간 ${left % 60}분 전`, live: true };
-  }
-  return { label: '장 마감', sub: '15:30 종료', live: false };
-}
-
 function readView(): ViewKey {
   try {
     return localStorage.getItem('taesan.list.view') === 'table' ? 'table' : 'card';
@@ -299,7 +286,6 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
   const winCount = held.filter((r) => r.value > r.invested).length;
   const loseCount = held.filter((r) => r.value < r.invested).length;
   const lastQuoteAt = stocks.reduce((m, s) => Math.max(m, s.buySignalAt || 0), 0);
-  const market = marketStatus(new Date());
 
   // ── 지금 할 일 ──
   const signals = by.signal;
@@ -309,9 +295,8 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
   const nearBuy = holdingWithPlans.filter((r) => r.dropNeed !== null && !r.inBuy).sort((a, b) => (a.dropNeed ?? 0) - (b.dropNeed ?? 0)).slice(0, 3);
   const imminent = [...nearSell, ...nearBuy].some((r) => (r.riseNeed !== null && r.riseNeed <= 3 && nearSell.includes(r)) || (r.dropNeed !== null && r.dropNeed <= 3 && nearBuy.includes(r)));
 
-  const watchReady = watchItems.filter((w) => w.status === 'ready');
-  const watchApproaching = watchItems.filter((w) => w.status === 'approaching');
-  const watchWatching = watchItems.filter((w) => w.status === 'watching');
+  // 관심종목 화면과 같은 4단계 기준 (진입가 이하 음봉 = 양봉 대기)
+  const wc = watchCounts(watchItems);
   const watchRows = watchItems
     .filter((w) => w.status !== 'bought' && w.peakPrice > 0 && w.currentPrice > 0)
     .map((w) => {
@@ -420,10 +405,6 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
           <div>
             <div className={styles.titleRow}>
               <h1 className={styles.h1}>전체 리스트</h1>
-              <span className={styles.market}>
-                <span className={market.live ? styles.liveDot : styles.offDot} />
-                <b>{market.label}</b> · {market.sub}
-              </span>
             </div>
             <p className={styles.subtitle}>
               {lastQuoteAt > 0
@@ -597,19 +578,23 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
                 )}
               </div>
               <dl className={styles.watchStats}>
-                {watchReady.length > 0 && (
+                {wc.ready > 0 && (
                   <div className={styles.watchReady}>
-                    <dt>매수 가능</dt>
-                    <dd>{watchReady.length}</dd>
+                    <dt>매수 실행</dt>
+                    <dd>{wc.ready}</dd>
                   </div>
                 )}
                 <div className={styles.watchApproach}>
+                  <dt>양봉 대기</dt>
+                  <dd>{wc.waiting}</dd>
+                </div>
+                <div className={styles.watchWatch}>
                   <dt>접근중</dt>
-                  <dd>{watchApproaching.length}</dd>
+                  <dd>{wc.approaching}</dd>
                 </div>
                 <div className={styles.watchWatch}>
                   <dt>감시중</dt>
-                  <dd>{watchWatching.length}</dd>
+                  <dd>{wc.watching}</dd>
                 </div>
               </dl>
               <div>

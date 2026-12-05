@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import Sidebar from './components/Sidebar';
+import AppNav from './components/AppNav';
 import StockList from './components/StockList';
 import StockDetail from './components/StockDetail';
 import TradeJournal from './components/TradeJournal';
@@ -36,7 +36,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>(getTabFromHash());
   const [selectedStockId, setSelectedStockId] = useState<string | null>(null);
   const [synced, setSynced] = useState(true);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const selectedStock = stocks.find((s) => s.id === selectedStockId) || null;
 
@@ -53,6 +52,7 @@ export default function App() {
   const changeTab = (tab: TabType) => {
     window.location.hash = tab;
     setActiveTab(tab);
+    window.scrollTo(0, 0);
   };
 
   useEffect(() => {
@@ -64,7 +64,6 @@ export default function App() {
   const handleSelectStock = (id: string) => {
     setSelectedStockId(id);
     changeTab('detail');
-    setMobileMenuOpen(false);
   };
 
   const handleAddStock = async (name: string) => {
@@ -123,54 +122,18 @@ export default function App() {
 
   return (
     <div className="app">
-      <button
-        className="mobile-menu-btn"
-        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-      >
-        &#9776;
-      </button>
-
-      <div className={`sidebar-wrap ${mobileMenuOpen ? 'sidebar-open' : ''}`}>
-        <Sidebar
-          stocks={stocks}
-          selectedId={selectedStockId}
-          onSelect={handleSelectStock}
-          onAdd={handleAddStock}
-          onTabChange={(tab) => {
-            changeTab(tab);
-            setMobileMenuOpen(false);
-          }}
-          synced={synced}
-          watchItems={watchItems}
-        />
-      </div>
+      <AppNav
+        activeTab={activeTab}
+        onTab={changeTab}
+        stocks={stocks}
+        watchItems={watchItems}
+        onAddStock={(name) => { void handleAddStock(name); }}
+        onSelectStock={handleSelectStock}
+        synced={synced}
+        creditTabEnabled={!!featureFlags.creditTabEnabled}
+      />
 
       <div className="main">
-        <div className="tabs">
-          {(() => {
-            // 탭 순서: list → detail → (credit, flag ON일 때만) → journal → dashboard → completed → watchlist → kiwoom
-            const baseTabs: TabType[] = ['list', 'detail'];
-            const middleTabs: TabType[] = featureFlags.creditTabEnabled ? ['credit'] : [];
-            const restTabs: TabType[] = ['journal', 'dashboard', 'completed', 'watchlist', 'kiwoom'];
-            return [...baseTabs, ...middleTabs, ...restTabs].map((tab) => (
-              <button
-                key={tab}
-                className={`tab ${activeTab === tab ? 'tab-active' : ''}`}
-                onClick={() => changeTab(tab)}
-              >
-                {tab === 'list' && '전체 리스트'}
-                {tab === 'detail' && '종목 상세'}
-                {tab === 'credit' && '💳 신용종목'}
-                {tab === 'journal' && '매매 일지'}
-                {tab === 'dashboard' && '통계 대시보드'}
-                {tab === 'completed' && '매매완료'}
-                {tab === 'watchlist' && '관심종목'}
-                {tab === 'kiwoom' && '키움 연동'}
-              </button>
-            ));
-          })()}
-        </div>
-
         <div className="content">
           {activeTab === 'list' && (
             <StockList

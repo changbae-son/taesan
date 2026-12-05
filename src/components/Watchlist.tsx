@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { Stock, WatchItem } from '../types';
+import { watchState, type WatchGroup } from '../utils/watchStatus';
 import styles from './Watchlist.module.css';
 
 // ─────────────────────────────────────────────────────────────
 // 관심종목 (리디자인)
 //  - 1차 진입 = 최고점 × (1 + targetPercent)  (기본 −50%) 이후 첫 양봉 종가
 //  - 상단: 상태 요약(필터 겸용) + "지금 볼 종목"(매수 준비·진입 임박)
-//  - 하단: 검색·조건 필터·정렬 + 카드/표 보기
+//  - 하단: 검색·조건 필터·정렬 + 리스트(기본)/카드 보기
+//    리스트: 한 종목 = 한 줄, 종목명·▾를 누르면 그 자리에서 펼쳐 최고점 수정·삭제
 //  색 규칙: 상승·매수 빨강 / 하락·매도 파랑
 // ─────────────────────────────────────────────────────────────
 
@@ -26,10 +28,10 @@ interface Props {
   onOpenStock?: (id: string) => void;
 }
 
-type GroupKey = 'ready' | 'waiting' | 'approaching' | 'watching';
-type FilterKey = 'all' | GroupKey | 'yang';
+type GroupKey = WatchGroup;
+type FilterKey = 'all' | GroupKey | 'yang' | 'held';
 type SortKey = 'near' | 'drop' | 'mcap' | 'candle' | 'name';
-type ViewKey = 'card' | 'table';
+type ViewKey = 'list' | 'card';
 
 // 시가총액 표기: 1조 미만 "743억", 이상 "5.8조" (10조↑는 정수)
 function formatMarketCap(eok?: number): string | null {
@@ -64,22 +66,13 @@ function buildRow(item: WatchItem, stocks: Stock[]): Row {
   const cur = Number(item.currentPrice) || 0;
   const peak = Number(item.peakPrice) || 0;
   const tp = Number(item.targetPercent) || -50;
-  const target = Math.round(peak * (1 + tp / 100));
-  const hasPrice = cur > 0 && peak > 0;
-  const drop = hasPrice ? ((cur - peak) / peak) * 100 : 0;
+  // 상태 4단계·진입가·하락률·캔들은 공통 계산 (리스트 화면·상단 메뉴 배지와 같은 기준)
+  const { group, hasPrice, target, drop, candle } = watchState(item);
   const toTarget = hasPrice ? ((cur - target) / cur) * 100 : null;
   const progress = hasPrice ? Math.max(0, Math.min(100, (Math.abs(Math.min(drop, 0)) / Math.abs(tp)) * 100)) : 0;
-  const candle = item.openPrice > 0 && cur > 0 ? ((cur - item.openPrice) / item.openPrice) * 100 : null;
   const day = item.prevClose > 0 && cur > 0 ? ((cur - item.prevClose) / item.prevClose) * 100 : null;
   const span = peak - target;
   const pos = hasPrice && span > 0 ? Math.max(0, Math.min(100, ((cur - target) / span) * 100)) : 100;
-  // 서버 status: ready = 진입가 이하 + 양봉, approaching = −40%~ (진입가 이하 음봉 포함) → 화면에서는 양봉 대기를 분리
-  const reached = hasPrice && cur <= target;
-  const yang = candle !== null && candle > 0;
-  const group: GroupKey = item.status === 'ready' || (reached && yang) ? 'ready'
-    : reached ? 'waiting'
-    : item.status === 'approaching' || (hasPrice && drop <= tp * 0.8) ? 'approaching'
-    : 'watching';
   const held = stocks.find((s) => (item.code && (s.code || '').replace(/^A/, '') === item.code) || s.name === item.name);
   const holdingId = held && ((held.totalQuantity || 0) > 0 || (held.buyPlans || []).some((b) => b.filled)) ? held.id : null;
   return { item, group, cur, hasPrice, drop, target, toTarget, progress, candle, day, pos, holdingId };
@@ -98,9 +91,9 @@ const nearKey = (r: Row) => (r.toTarget === null ? 999 : Math.abs(r.toTarget));
 
 function readView(): ViewKey {
   try {
-    return localStorage.getItem('taesan.watch.view') === 'table' ? 'table' : 'card';
+    return localStorage.getItem('taesan.watch.view') === 'card' ? 'card' : 'list';
   } catch {
-    return 'card';
+    return 'list';
   }
 }
 
@@ -114,7 +107,10 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
   const [highlightIdx, setHighlightIdx] = useState(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const peakPriceRef = useRef<HTMLInputElement>(null);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ watching: true });
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+  const [showAllWatching, setShowAllWatching] = useState(false);
+  const toggleRow = (id: string) => setOpenRows((p) => ({ ...p, [id]: !p[id] }));
   const [showAddForm, setShowAddForm] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [sortKey, setSortKey] = useState<SortKey>('near');
@@ -319,6 +315,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
     approaching: allRows.filter((r) => r.group === 'approaching').length,
     watching: allRows.filter((r) => r.group === 'watching').length,
     yang: allRows.filter((r) => r.candle !== null && r.candle > 0).length,
+    held: allRows.filter((r) => r.holdingId).length,
   };
   const lastUpdated = items.reduce((m, it) => Math.max(m, it.updatedAt || 0), 0);
 
@@ -345,6 +342,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
     if (priceMin > 0 && r.cur < priceMin) return false;
     if (progMin > 0 && r.progress < progMin) return false;
     if (filter === 'yang' && !(r.candle !== null && r.candle > 0)) return false;
+    if (filter === 'held' && !r.holdingId) return false;
     return true;
   });
 
@@ -360,7 +358,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
 
   const searching = !!filterQ || filterActive || filter !== 'all';
   const groups = GROUP_DEFS
-    .filter((d) => filter === 'all' || filter === 'yang' || filter === d.key)
+    .filter((d) => filter === 'all' || filter === 'yang' || filter === 'held' || filter === d.key)
     .map((d) => ({ ...d, rows: rows.filter((r) => r.group === d.key).sort(sorter) }))
     .filter((g) => g.rows.length > 0);
 
@@ -371,7 +369,21 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
     { key: 'approaching', label: '접근중', count: counts.approaching },
     { key: 'watching', label: '감시중', count: counts.watching },
     { key: 'yang', label: '오늘 양봉', count: counts.yang },
+    { key: 'held', label: '보유 중', count: counts.held },
   ];
+  // 감시중은 길어서 처음엔 10개만 (검색·필터 중엔 전부)
+  const WATCH_LIMIT = 10;
+  const limitRows = (g: { key: GroupKey; rows: Row[] }) =>
+    g.key === 'watching' && !showAllWatching && !searching ? g.rows.slice(0, WATCH_LIMIT) : g.rows;
+  const moreButton = (g: { key: GroupKey; rows: Row[] }) =>
+    g.key === 'watching' && !searching && g.rows.length > WATCH_LIMIT ? (
+      <div className={styles.moreRow}>
+        <button type="button" className={styles.btnSmall} onClick={() => setShowAllWatching((v) => !v)}>
+          {showAllWatching ? '접기' : `감시중 ${g.rows.length - WATCH_LIMIT}종목 더 보기`}
+        </button>
+      </div>
+    ) : null;
+  const noReadyNote = view === 'list' && filter === 'all' && !searching && counts.ready === 0;
 
   // ── 렌더 조각 ──
   const statusChip = (g: GroupKey) =>
@@ -611,7 +623,8 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
           </div>
         ) : (
           <>
-            {/* ── 지금 볼 종목 ── */}
+            {/* ── 지금 볼 종목 (카드 보기 전용 — 리스트는 맨 위부터 우선순위 순) ── */}
+            {view === 'card' && (
             <section className={styles.focus} aria-label="지금 볼 종목">
               <div className={styles.sectionHead}>
                 <h2 className={styles.h2}>지금 볼 종목</h2>
@@ -654,6 +667,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
                 </div>
               )}
             </section>
+            )}
 
             {/* ── 목록 ── */}
             <section className={styles.listSection} aria-label="관심종목 목록">
@@ -673,8 +687,8 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
                 </div>
                 <div className={styles.tools}>
                   <div className={styles.segment} role="group" aria-label="보기 방식">
+                    <button type="button" aria-pressed={view === 'list'} className={view === 'list' ? styles.segOn : styles.seg} onClick={() => setView('list')}>리스트</button>
                     <button type="button" aria-pressed={view === 'card'} className={view === 'card' ? styles.segOn : styles.seg} onClick={() => setView('card')}>카드</button>
-                    <button type="button" aria-pressed={view === 'table'} className={view === 'table' ? styles.segOn : styles.seg} onClick={() => setView('table')}>표</button>
                   </div>
                   <label className={styles.search}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -762,7 +776,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
                         </button>
                         {!isCollapsed && (
                           <div className={styles.cardGrid}>
-                            {g.rows.map((r) => (
+                            {limitRows(g).map((r) => (
                               <article key={r.item.id} className={r.group === 'ready' ? styles.cardReady : styles.card}>
                                 <div className={styles.cardTop}>
                                   {nameBlock(r)}
@@ -791,72 +805,182 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
                             ))}
                           </div>
                         )}
+                        {!isCollapsed && moreButton(g)}
                       </div>
                     );
                   })}
                 </div>
               )}
 
-              {view === 'table' && groups.length > 0 && (
-                <div className={styles.tableWrap}>
-                  <div className={styles.table}>
-                    <div className={`${styles.tr} ${styles.th}`}>
+              {view === 'list' && (groups.length > 0 || noReadyNote) && (
+                <div className={styles.listWrap}>
+                  <div className={styles.list}>
+                    <div className={`${styles.lgrid} ${styles.lhead}`}>
                       <span>종목</span>
-                      <span>상태 · 오늘</span>
-                      <span>현재가 · 전일</span>
-                      <span>최고점</span>
-                      <span>하락률</span>
-                      <span>1차 진입가까지</span>
-                      <span>1차 진입가</span>
-                      <span />
+                      <span className={styles.right}>오늘 캔들</span>
+                      <span className={styles.right}>현재가 · 전일</span>
+                      <span className={`${styles.right} ${styles.colDrop}`}>최고점 대비</span>
+                      <span>1차 진입가까지 <span className={styles.lheadNote}>(왼쪽 끝 = 진입가)</span></span>
+                      <span className={`${styles.right} ${styles.colEntry}`}>1차 진입가</span>
+                      <span className={styles.right}>작업</span>
                     </div>
-                    {groups.map((g) => (
-                      <div key={g.key}>
-                        <div className={styles.tgroup}>
-                          <span className={styles.groupDot} style={{ background: g.dot }} />
-                          <b>{g.title}</b>
-                          <span className={styles.groupCount}>{g.rows.length}</span>
-                          <span className={styles.groupDesc}>— {g.desc}</span>
+
+                    {noReadyNote && (
+                      <div className={styles.lgroup}>
+                        <div className={styles.lgroupHead}>
+                          <span className={styles.groupDot} style={{ background: 'var(--buy)' }} />
+                          <b>매수 실행</b>
+                          <span className={styles.groupCount}>0</span>
+                          <span className={styles.groupDesc}>진입가 이하 + 오늘 양봉 → 오늘 종가에 1차 매수</span>
                         </div>
-                        {g.rows.map((r) => (
-                          <div key={r.item.id} className={styles.tr}>
-                            <span className={styles.tdStack}>{nameBlock(r)}</span>
-                            <span className={styles.tdStack}>
-                              {statusChip(r.group)}
-                              <small>{candleText(r.candle)}</small>
-                            </span>
-                            <span className={styles.tdStack}>
-                              <b className={styles.tdBig}>{r.cur > 0 ? fmt(r.cur) : '-'}</b>
-                              <small className={r.day === null ? styles.muted : r.day >= 0 ? styles.gain : styles.loss}>{r.day !== null ? `전일 ${sg(r.day)}` : '-'}</small>
-                            </span>
-                            <span className={styles.tdStack}>
-                              {editingPeakId === r.item.id ? peakEditor(r) : (
-                                <>
-                                  <b>{fmt(r.item.peakPrice)}</b>
-                                  <small className={styles.muted}>{r.item.peakPriceDate || '날짜 없음'}</small>
-                                </>
-                              )}
-                            </span>
-                            <span className={styles.tdStack}>
-                              <b className={r.drop <= -45 ? styles.buy : ''}>{r.hasPrice ? sg(r.drop) : '-'}</b>
-                              <small className={styles.muted}>진행 {r.progress.toFixed(0)}%</small>
-                            </span>
-                            <span className={styles.tdPlan}>
-                              <span className={styles.small}>{distText(r)}</span>
-                              {bar(r)}
-                            </span>
-                            <span className={styles.tdStack}><b className={styles.buy}>{fmt(r.target)}</b></span>
-                            {rowActions(r)}
-                          </div>
-                        ))}
+                        <p className={styles.lempty}>지금 매수 실행 종목 없음 — 양봉 대기 {counts.waiting}종목 중 양봉이 나오면 여기로 올라옵니다.</p>
                       </div>
-                    ))}
+                    )}
+
+                    {groups.map((g) => {
+                      const isCollapsed = !searching && !!collapsed[g.key];
+                      return (
+                        <div key={g.key} className={styles.lgroup}>
+                          <div className={styles.lgroupHead}>
+                            <button
+                              type="button"
+                              className={styles.lgroupBtn}
+                              aria-expanded={!isCollapsed}
+                              onClick={() => setCollapsed((p) => ({ ...p, [g.key]: !p[g.key] }))}
+                            >
+                              <svg className={isCollapsed ? styles.chevClosed : styles.chev} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                              <span className={styles.groupDot} style={{ background: g.dot }} />
+                              <b>{g.title}</b>
+                              <span className={g.key === 'ready' ? styles.groupCountBuy : g.key === 'waiting' ? styles.groupCountWarn : styles.groupCount}>{g.rows.length}</span>
+                            </button>
+                            <span className={styles.groupDesc}>{g.desc}</span>
+                          </div>
+                          {!isCollapsed && limitRows(g).map((r) => {
+                            const it = r.item;
+                            const open = !!openRows[it.id];
+                            const mc = formatMarketCap(it.marketCapEok);
+                            const reached = r.toTarget !== null && r.toTarget <= 0;
+                            const vsEntry = r.hasPrice ? ((r.cur - r.target) / r.target) * 100 : null;
+                            const dotCls = reached ? styles.ldotBuy : r.group === 'approaching' ? styles.ldotWarn : styles.ldot;
+                            const headline = !r.hasPrice ? '시세 없음 — 현재가 업데이트가 필요합니다'
+                              : r.group === 'ready' ? '진입가 도달 + 오늘 양봉 — 오늘 종가에 1차 매수'
+                              : r.group === 'waiting' ? '진입가 도달 · 오늘 음봉 — 첫 양봉이 나오는 날 종가에 1차 매수'
+                              : r.group === 'approaching' ? `접근 구간 — 진입가까지 ▼${(r.toTarget ?? 0).toFixed(1)}% 남음`
+                              : `하락 추적 중 — 최고점 대비 ${sg(r.drop)}`;
+                            return (
+                              <div key={it.id} className={r.group === 'ready' ? styles.lrowReady : open ? styles.lrowOpen : styles.lrow}>
+                                <div className={styles.lgrid}>
+                                  <div className={styles.lname}>
+                                    <span className={styles.lnameTop}>
+                                      <button
+                                        type="button"
+                                        className={styles.lnameBtn}
+                                        aria-expanded={open}
+                                        onClick={() => toggleRow(it.id)}
+                                      >
+                                        {it.name}
+                                      </button>
+                                      {r.holdingId && <span className={styles.heldTag}>보유</span>}
+                                      {mc && <span className={styles.lmcapMobile}>{mc}</span>}
+                                    </span>
+                                    <span className={styles.lsub}>{it.code || '코드 없음'}{mc ? ` · 시총 ${mc}` : ''}</span>
+                                  </div>
+                                  <span className={styles.lcandle}>{r.candle === null ? <span className={styles.muted}>—</span> : candleText(r.candle)}</span>
+                                  <span className={styles.lprice}>
+                                    <b>{r.cur > 0 ? fmt(r.cur) : '시세 없음'}</b>
+                                    {r.day !== null && <small className={r.day >= 0 ? styles.gain : styles.loss}>전일 {sg(r.day)}</small>}
+                                  </span>
+                                  <span className={styles.ldrop}>
+                                    <b className={reached ? styles.buy : ''}>{r.hasPrice ? sg(r.drop) : '—'}</b>
+                                    <small className={styles.muted}>고 {fmt(it.peakPrice)}{it.peakPriceDate ? ` · ${it.peakPriceDate.slice(5)}` : ''}</small>
+                                  </span>
+                                  <span className={styles.ldist}>
+                                    <span className={styles.lbar} aria-hidden="true">
+                                      <span className={styles.lbarZone} />
+                                      <span className={styles.lbarTarget} />
+                                      <span className={dotCls} style={{ left: `${r.pos}%` }} />
+                                    </span>
+                                    <span className={styles.ldistText}>{distText(r)}</span>
+                                  </span>
+                                  <span className={styles.lentry}>{fmt(r.target)}</span>
+                                  <span className={styles.lact}>
+                                    {r.holdingId && onOpenStock ? (
+                                      <button type="button" className={styles.btnSmall} onClick={() => onOpenStock(r.holdingId as string)}>보유 상세 →</button>
+                                    ) : (r.group === 'ready' || r.group === 'waiting') && onRegisterStock ? (
+                                      <button type="button" className={r.group === 'ready' ? styles.btnSmallPrimary : styles.btnSmall} onClick={() => handleRegister(r)}>보유 등록</button>
+                                    ) : null}
+                                    <button
+                                      type="button"
+                                      className={open ? styles.chevBtnOn : styles.chevBtn}
+                                      aria-expanded={open}
+                                      aria-label={`${it.name} ${open ? '접기' : '펼치기'}`}
+                                      onClick={() => toggleRow(it.id)}
+                                    >
+                                      <svg className={open ? styles.chevUp : styles.chev} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                                    </button>
+                                  </span>
+                                </div>
+
+                                {open && (
+                                  <div className={styles.lmore}>
+                                    <div className={styles.lmoreBox}>
+                                      <p className={reached ? styles.verdictHot : styles.verdict}>{headline}</p>
+                                      <span className={styles.bigBar} aria-hidden="true">
+                                        <span className={styles.bigZone} />
+                                        <span className={styles.bigTick} style={{ left: '10%' }} />
+                                        <span className={styles.bigTick} style={{ left: '20%' }} />
+                                        <span className={styles.bigTarget} />
+                                        <span className={reached ? styles.bigDotBuy : r.group === 'approaching' ? styles.bigDotWarn : styles.bigDot} style={{ left: `${r.pos}%` }} />
+                                      </span>
+                                      <span className={styles.bigLabels}>
+                                        <span><b className={styles.buy}>1차 {fmt(r.target)}</b> (−50%)</span>
+                                        <span className={styles.muted}>−45% {fmt(it.peakPrice * 0.55)} · −40% {fmt(it.peakPrice * 0.6)}</span>
+                                        <span>최고점 <b>{fmt(it.peakPrice)}</b></span>
+                                      </span>
+                                    </div>
+                                    <dl className={styles.lstats}>
+                                      <div><dt>현재가</dt><dd>{r.cur > 0 ? fmt(r.cur) : '—'}</dd></div>
+                                      <div><dt>진입가 대비</dt><dd className={reached ? styles.buy : ''}>{vsEntry === null ? '—' : sg(vsEntry)}</dd></div>
+                                      <div><dt>최고점 날짜</dt><dd>{it.peakPriceDate || '날짜 없음'}</dd></div>
+                                      <div><dt>오늘 캔들</dt><dd>{r.candle === null ? '—' : candleText(r.candle)}</dd></div>
+                                      <div><dt>전일 대비</dt><dd className={r.day === null ? '' : r.day >= 0 ? styles.gain : styles.loss}>{r.day === null ? '—' : sg(r.day)}</dd></div>
+                                      <div><dt>진행률</dt><dd>{r.progress.toFixed(0)}%</dd></div>
+                                    </dl>
+                                    <div className={styles.lmoreActs}>
+                                      {r.holdingId && onOpenStock ? (
+                                        <button type="button" className={styles.btnSmall} onClick={() => onOpenStock(r.holdingId as string)}>보유 상세 보기</button>
+                                      ) : (r.group === 'ready' || r.group === 'waiting') && onRegisterStock ? (
+                                        <button type="button" className={r.group === 'ready' ? styles.btnSmallPrimary : styles.btnSmall} onClick={() => handleRegister(r)}>1차 매수 후 보유 등록</button>
+                                      ) : null}
+                                      {editingPeakId === it.id ? peakEditor(r) : (
+                                        <button type="button" className={styles.btnSmall} onClick={() => handlePeakClick(it)}>최고점 수정</button>
+                                      )}
+                                      <button type="button" className={styles.btnSmall} onClick={(e) => handleCopy(it.name, `${it.id}-name`, e)}>
+                                        {copiedKey === `${it.id}-name` ? '복사됨 ✓' : '종목명 복사'}
+                                      </button>
+                                      {it.code && (
+                                        <button type="button" className={styles.btnSmall} onClick={(e) => handleCopy(it.code, `${it.id}-code`, e)}>
+                                          {copiedKey === `${it.id}-code` ? '복사됨 ✓' : '코드 복사'}
+                                        </button>
+                                      )}
+                                      <button type="button" className={styles.btnDanger} onClick={() => handleRemove(it)}>관심종목에서 삭제</button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {!isCollapsed && moreButton(g)}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
               <p className={styles.legend}>
-                막대 읽는 법: 오른쪽 끝이 최고점, 왼쪽 빨간 선이 1차 진입가(최고점 −50%), 검은 점이 현재가입니다. 점이 왼쪽으로 갈수록 진입가에 가깝습니다.
+                막대 읽는 법: 오른쪽 끝이 최고점, 왼쪽 빨간 선이 1차 진입가(최고점 −50%), 점이 현재가입니다. 주황 구간은 −40% ~ 진입가(접근중)입니다.
+                {view === 'list' && ' 종목명이나 ▾를 누르면 그 자리에서 펼쳐져 최고점 수정 · 복사 · 삭제를 할 수 있습니다.'}
                 "양봉 대기"는 진입가 아래로 내려왔지만 오늘 음봉인 종목이고, 양봉이 나오면 "매수 실행"으로 바뀌어 그날 종가에 1차 매수합니다.
               </p>
             </section>

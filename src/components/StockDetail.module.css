@@ -2714,3 +2714,9 @@
   .heroPrice { font-size: 26px; }
   .heroSide { justify-content: flex-start; }
 }
+
+/* 휴대폰: 체결된 매도 행의 버튼 묶음(분할·이동·수정)이 칸 밖으로 나가 화면이 넓어지던 문제 —
+   버튼 묶음이 줄바꿈되도록 허용 */
+@media (max-width: 768px) {
+  .btnCell { white-space: normal; }
+}
