@@ -173,7 +173,13 @@ export default function App() {
 
         <div className="content">
           {activeTab === 'list' && (
-            <StockList stocks={stocks} trades={trades} onSelect={handleSelectStock} />
+            <StockList
+              stocks={stocks}
+              trades={trades}
+              watchItems={watchItems}
+              onSelect={handleSelectStock}
+              onOpenWatchlist={() => changeTab('watchlist')}
+            />
           )}
           {activeTab === 'detail' &&
             (selectedStock ? (
