@@ -3038,7 +3038,7 @@ export default function StockDetail({
                           {m.price.toLocaleString()}
                         </span>
                         {profit !== null && (
-                          <span className={styles.profitUnder} style={{ color: profit >= 0 ? '#4caf50' : '#f44336' }}>
+                          <span className={styles.profitUnder} style={{ color: profit >= 0 ? '#d92d20' : '#175cd3' }}>
                             {profit >= 0 ? '+' : ''}{profit.toFixed(1)}%
                           </span>
                         )}
@@ -3329,7 +3329,7 @@ export default function StockDetail({
                               {realPrice.toLocaleString()}
                             </span>
                             {realProfit !== null && (
-                              <span className={styles.profitUnder} style={{ color: realProfit >= 0 ? '#4caf50' : '#f44336' }}>
+                              <span className={styles.profitUnder} style={{ color: realProfit >= 0 ? '#d92d20' : '#175cd3' }}>
                                 {realProfit >= 0 ? '+' : ''}{realProfit.toFixed(1)}%
                               </span>
                             )}
@@ -3767,7 +3767,7 @@ export default function StockDetail({
                         <span className={styles.unmappedPrice}>
                           {t.price.toLocaleString()}원 × {t.quantity}주
                           {local.avgPrice > 0 && (
-                            <span className={styles.unmappedProfit} style={{ color: profitPct >= 0 ? '#2e7d32' : '#c62828' }}>
+                            <span className={styles.unmappedProfit} style={{ color: profitPct >= 0 ? '#d92d20' : '#175cd3' }}>
                               {' '}{profitPct >= 0 ? '+' : ''}{profitPct.toFixed(1)}%
                             </span>
                           )}
@@ -3923,7 +3923,7 @@ export default function StockDetail({
                     <td className={styles.numCell}>
                       {ms.filled && ms.quantity > 0 ? ms.quantity.toLocaleString() : '-'}
                     </td>
-                    <td className={styles.numCell} style={{ color: maProfit >= 0 ? '#4caf50' : '#f44336', textAlign: 'right' }}>
+                    <td className={styles.numCell} style={{ color: maProfit >= 0 ? '#d92d20' : '#175cd3', textAlign: 'right' }}>
                       {refPrice > 0 && baseAvg > 0 ? `${maProfit.toFixed(2)}%` : '-'}
                     </td>
                     <td>
@@ -3993,7 +3993,7 @@ export default function StockDetail({
                   <td>
                     <input type="number" className={styles.maInput} value={ms.quantity || ''} onChange={(e) => updateMAQty(i, Number(e.target.value))} />
                   </td>
-                  <td className={styles.numCell} style={{ color: maProfit >= 0 ? '#4caf50' : '#f44336' }}>
+                  <td className={styles.numCell} style={{ color: maProfit >= 0 ? '#d92d20' : '#175cd3' }}>
                     {ms.price > 0 && local.avgPrice > 0 ? `${maProfit.toFixed(2)}%` : '-'}
                   </td>
                   <td>

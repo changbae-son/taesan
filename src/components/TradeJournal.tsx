@@ -560,11 +560,6 @@ export default function TradeJournal({
   });
 
   const typeLabel = { buy: '매수', sell: '매도', watch: '관찰' };
-  const typeColorClass = {
-    buy: styles.typeBuy,
-    sell: styles.typeSell,
-    watch: styles.typeWatch,
-  };
 
   // 전체 기간 요약 (필터 반영) + 전체 누적 (필터 무관)
   const totalSummary = useMemo(() => {
@@ -610,637 +605,548 @@ export default function TradeJournal({
     setFilterMemo('');
   };
 
+  const winRateOf = (s: MonthSummary) =>
+    s.winCount + s.lossCount > 0 ? Math.round((s.winCount / (s.winCount + s.lossCount)) * 100) : null;
+  const winRate = winRateOf(totalSummary);
+  const tone = (n: number) => (n > 0 ? styles.gain : n < 0 ? styles.loss : '');
+  const monthTitle = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`;
+  const dayLabel = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)}`;
+  const verifyLabel: Record<StockVerification['status'], string> = {
+    match: '일치',
+    mismatch: '불일치',
+    estimated: '추정',
+    'no-stock': '미등록',
+  };
+
   return (
-    <div className={styles.container}>
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>매매 일지</h2>
-        <button
-          className={`${styles.newBtn} ${formOpen ? styles.newBtnActive : ''}`}
-          onClick={() => (editId ? cancelEdit() : setFormOpen((v) => !v))}
-        >
-          {formOpen ? (editId ? '✕ 편집 취소' : '− 접기') : '＋ 새 일지 작성'}
-        </button>
-      </div>
+    <div className={styles.root}>
+      <div className={styles.wrap}>
+        {/* 머리말 */}
+        <header className={styles.head}>
+          <div>
+            <h2 className={styles.title}>매매 일지</h2>
+            <p className={styles.sub}>키움 체결은 자동으로 기록됩니다 · 메모와 태그로 매매 근거를 남겨 보세요</p>
+          </div>
+          <button
+            type="button"
+            className={formOpen ? styles.ghostBtn : styles.primaryBtn}
+            onClick={() => (editId ? cancelEdit() : setFormOpen((v) => !v))}
+          >
+            {formOpen ? (editId ? '편집 취소' : '닫기') : '＋ 새 일지'}
+          </button>
+        </header>
 
-      {/* 전체 요약 카드 */}
-      <div className={styles.summaryBar}>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>매수</span>
-          <span className={`${styles.summaryValue} ${styles.buyColor}`}>{totalSummary.buyCount}건</span>
-          <span className={styles.summarySub}>{fmt(totalSummary.buyAmount)}원</span>
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>매도</span>
-          <span className={`${styles.summaryValue} ${styles.sellColor}`}>{totalSummary.sellCount}건</span>
-          <span className={styles.summarySub}>{fmt(totalSummary.sellAmount)}원</span>
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>
-            실현손익 {hasActiveFilter && <span className={styles.filterTag}>필터</span>}
-          </span>
-          <span
-            className={`${styles.summaryValue} ${
-              totalSummary.realizedPnL >= 0 ? styles.buyColor : styles.sellColor
-            }`}
-          >
-            {fmtSigned(totalSummary.realizedPnL)}원
-          </span>
-          <span className={styles.summarySub}>
-            승 {totalSummary.winCount} / 패 {totalSummary.lossCount}
-            {totalSummary.estimatedSellCount > 0 && (
-              <span className={styles.estimatedNote} title="매수 이력 부족 종목은 종목 평단으로 추정 계산">
-                {' '}⚠️ 추정 {totalSummary.estimatedSellCount}건
-              </span>
-            )}
-          </span>
-        </div>
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>전체 누적</span>
-          <span
-            className={`${styles.summaryValue} ${
-              grandTotal.realizedPnL >= 0 ? styles.buyColor : styles.sellColor
-            }`}
-          >
-            {fmtSigned(grandTotal.realizedPnL)}원
-          </span>
-          <span className={styles.summarySub}>
-            매도 {grandTotal.sellCount}건
-            {grandTotal.uncalculatedCount > 0 && (
-              <span className={styles.estimatedNote}>
-                {' '}· 미계산 {grandTotal.uncalculatedCount}
-              </span>
-            )}
-          </span>
-        </div>
-      </div>
-
-      {/* 검증 바 (Fix 2): 매매일지 누적 vs 실제 보유값 일치 여부 — 클릭 시 상세 토글 */}
-      {stockVerifications.size > 0 && (
-        <div className={styles.verifyBar}>
-          {/* 요약 헤더 행 — 클릭으로 상세 토글 */}
-          <div
-            className={styles.verifyBarRow}
-            onClick={() => setShowMismatchDetail((v) => !v)}
-          >
-            <span className={styles.verifyBarTitle}>🔍 검증 현황</span>
-            {verifySummary.match > 0 && (
-              <span className={styles.verifyBarMatch}>
-                ✓ 일치 <b>{verifySummary.match}</b>종목
-              </span>
-            )}
-            {verifySummary.mismatch > 0 && (
-              <span className={styles.verifyBarMismatch}>
-                ⚠️ 불일치 <b>{verifySummary.mismatch}</b>종목
-              </span>
-            )}
-            {verifySummary.estimated > 0 && (
-              <span className={styles.verifyBarEstimated}>
-                ⓘ 추정 <b>{verifySummary.estimated}</b>종목
-              </span>
-            )}
-            {verifySummary.noStock > 0 && (
-              <span className={styles.verifyBarNoStock}>
-                · 미등록 {verifySummary.noStock}종목
-              </span>
-            )}
-            <span className={styles.verifyBarToggle}>
-              {showMismatchDetail ? '▲' : '▼'} 상세
+        {/* 요약 */}
+        <section className={styles.kpis}>
+          <div className={`${styles.kpi} ${styles.kpiMain}`}>
+            <span className={styles.kpiLabel}>
+              실현손익
+              {hasActiveFilter && <span className={styles.badge}>필터 적용</span>}
+              <span className={styles.badge}>{applyFees ? '세금·수수료 차감' : '세전'}</span>
+            </span>
+            <span className={`${styles.kpiValue} ${tone(totalSummary.realizedPnL)}`}>
+              {fmtSigned(totalSummary.realizedPnL)}원
+            </span>
+            <span className={styles.kpiSub}>
+              {hasActiveFilter ? <>전체 누적 {fmtSigned(grandTotal.realizedPnL)}원</> : <>매도 {grandTotal.sellCount}건 기준</>}
+              {totalSummary.totalFees > 0 && <> · 비용 {fmt(totalSummary.totalFees)}원</>}
             </span>
           </div>
-
-          {/* 종목별 상세 패널 */}
-          {showMismatchDetail && (
-            <div className={styles.verifyDetail}>
-              {[...stockVerifications.values()]
-                .filter((v) => v.status !== 'no-stock')
-                .sort((a, b) => {
-                  const order: Record<string, number> = { mismatch: 0, estimated: 1, match: 2 };
-                  return (order[a.status] ?? 3) - (order[b.status] ?? 3);
-                })
-                .map((v) => (
-                  <div
-                    key={v.stockName}
-                    className={`${styles.verifyDetailRow} ${
-                      v.status === 'mismatch'
-                        ? styles.verifyDetailMismatch
-                        : v.status === 'estimated'
-                          ? styles.verifyDetailEstimated
-                          : styles.verifyDetailMatch
-                    }`}
-                    onClick={() => {
-                      setFilterStock(v.stockName);
-                      setShowMismatchDetail(false);
-                    }}
-                    title="클릭 → 해당 종목 필터"
-                  >
-                    <span className={styles.verifyDetailName}>{v.stockName}</span>
-                    <span className={styles.verifyDetailStatus}>
-                      {v.status === 'match' ? '✓ 일치' : v.status === 'estimated' ? '⚠ 추정' : '❌ 불일치'}
-                    </span>
-                    {v.status !== 'match' && (
-                      <>
-                        {!v.qtyMatch && (
-                          <span className={`${styles.verifyDetailChip} ${styles.verifyDetailChipQty}`}>
-                            수량 계산{v.computedQty}주 / 실제{v.expectedQty}주 ({v.qtyDiff >= 0 ? '+' : ''}{v.qtyDiff})
-                          </span>
-                        )}
-                        {!v.avgMatch && v.expectedQty > 0 && (
-                          <span className={`${styles.verifyDetailChip} ${styles.verifyDetailChipAvg}`}>
-                            평단 {fmt(v.computedAvg)}원 / 실제 {fmt(v.expectedAvg)}원 ({v.avgDiffPct.toFixed(1)}% 차이)
-                          </span>
-                        )}
-                        {v.missingBuyQty && v.missingBuyQty > 0 && (
-                          <span className={`${styles.verifyDetailChip} ${styles.verifyDetailChipMissing}`}>
-                            매수이력 부족 {v.missingBuyQty}주
-                          </span>
-                        )}
-                        {v.mismatchReason && (
-                          <span className={styles.verifyDetailReason}>
-                            원인: {v.mismatchReason === 'qty' ? '수량 불일치' : v.mismatchReason === 'avg' ? '평단 불일치' : '수량+평단 불일치'}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {verifySummary.mismatch > 0 && !showMismatchDetail && (
-            <div className={styles.verifyBarHint}>
-              ⚠️ 매수/매도 누락 또는 과다 기록 가능성 — ▼ 상세를 클릭하여 확인하세요.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 계산 옵션 바 */}
-      <div className={styles.calcOptionBar}>
-        <label className={styles.feeToggle}>
-          <input
-            type="checkbox"
-            checked={applyFees}
-            onChange={(e) => setApplyFees(e.target.checked)}
-          />
-          <span>세금/수수료 반영 (0.195%)</span>
-        </label>
-        {totalSummary.totalFees > 0 && (
-          <span className={styles.feeInfo}>
-            차감 합계: <b>{fmt(totalSummary.totalFees)}원</b>
-          </span>
-        )}
-        {totalSummary.estimatedSellCount > 0 && (
-          <span className={styles.estimatedInfo}>
-            ⚠️ 추정 {totalSummary.estimatedSellCount}건의 합계: {fmtSigned(totalSummary.estimatedPnL)}원
-            <span className={styles.estimatedHint}> (매수 이력 부족)</span>
-          </span>
-        )}
-      </div>
-
-      {/* 작성/편집 폼 (접기/펼치기) */}
-      {formOpen && (
-        <div className={styles.form}>
-          {editId && <div className={styles.editingNotice}>✏️ 편집 중</div>}
-          <div className={styles.formRow}>
-            <label>
-              날짜
-              <input
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-              />
-            </label>
-            <label>
-              종목명
-              <input
-                list="stock-names"
-                value={form.stockName}
-                onChange={(e) => setForm({ ...form, stockName: e.target.value })}
-                placeholder="종목명 입력"
-              />
-              <datalist id="stock-names">
-                {stocks.map((s) => (
-                  <option key={s.id} value={s.name} />
-                ))}
-              </datalist>
-            </label>
-            <label>
-              구분
-              <select
-                value={form.type}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    type: e.target.value as 'buy' | 'sell' | 'watch',
-                  })
-                }
-              >
-                <option value="buy">매수</option>
-                <option value="sell">매도</option>
-                <option value="watch">관찰</option>
-              </select>
-            </label>
+          <div className={styles.kpi}>
+            <span className={styles.kpiLabel}>매도 승률</span>
+            <span className={styles.kpiValue}>{winRate === null ? '—' : `${winRate}%`}</span>
+            <span className={styles.kpiSub}>
+              수익 {totalSummary.winCount} · 손실 {totalSummary.lossCount}
+            </span>
           </div>
-          <div className={styles.formRow}>
-            <label>
-              가격
-              <input
-                type="number"
-                value={form.price || ''}
-                onChange={(e) =>
-                  setForm({ ...form, price: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              수량
-              <input
-                type="number"
-                value={form.quantity || ''}
-                onChange={(e) =>
-                  setForm({ ...form, quantity: Number(e.target.value) })
-                }
-              />
-            </label>
-            <label>
-              태그
+          <div className={styles.kpi}>
+            <span className={styles.kpiLabel}>매수</span>
+            <span className={`${styles.kpiValue} ${styles.buy}`}>{totalSummary.buyCount}건</span>
+            <span className={styles.kpiSub}>{fmt(totalSummary.buyAmount)}원</span>
+          </div>
+          <div className={styles.kpi}>
+            <span className={styles.kpiLabel}>매도</span>
+            <span className={`${styles.kpiValue} ${styles.sell}`}>{totalSummary.sellCount}건</span>
+            <span className={styles.kpiSub}>{fmt(totalSummary.sellAmount)}원</span>
+          </div>
+        </section>
+
+        {/* 기록 점검 */}
+        {stockVerifications.size > 0 && (
+          <section className={`${styles.check} ${verifySummary.mismatch > 0 ? styles.checkWarn : ''}`}>
+            <button
+              type="button"
+              className={styles.checkHead}
+              onClick={() => setShowMismatchDetail((v) => !v)}
+              aria-expanded={showMismatchDetail}
+            >
+              <b>기록 점검</b>
+              <span className={styles.checkHint}>일지로 계산한 보유수량·평단이 실제 잔고와 맞는지</span>
+              <span className={styles.checkPills}>
+                <span className={styles.pillOk}>일치 {verifySummary.match}</span>
+                {verifySummary.mismatch > 0 && <span className={styles.pillBad}>불일치 {verifySummary.mismatch}</span>}
+                {verifySummary.estimated > 0 && <span className={styles.pillWarn}>추정 {verifySummary.estimated}</span>}
+                {verifySummary.noStock > 0 && <span className={styles.pillMuted}>미등록 {verifySummary.noStock}</span>}
+              </span>
+              <span className={styles.checkToggle}>{showMismatchDetail ? '접기' : '자세히'}</span>
+            </button>
+            {showMismatchDetail && (
+              <div className={styles.checkBody}>
+                <p className={styles.checkNote}>
+                  불일치: 매수·매도 기록이 빠졌거나 중복됐을 수 있어요 · 추정: 매수 기록이 부족해 종목 평단으로 손익을 계산했어요 · 종목명을 누르면 그 종목 일지만 봅니다
+                </p>
+                <ul className={styles.checkList}>
+                  {[...stockVerifications.values()]
+                    .filter((v) => v.status !== 'no-stock' && v.status !== 'match')
+                    .sort((a, b) => {
+                      const order: Record<string, number> = { mismatch: 0, estimated: 1, match: 2 };
+                      return (order[a.status] ?? 3) - (order[b.status] ?? 3);
+                    })
+                    .map((v) => (
+                      <li key={v.stockName}>
+                        <span className={v.status === 'mismatch' ? styles.dotBad : styles.dotWarn} aria-hidden />
+                        <button
+                          type="button"
+                          className={styles.linkName}
+                          onClick={() => {
+                            setFilterStock(v.stockName);
+                            setShowMismatchDetail(false);
+                          }}
+                        >
+                          {v.stockName}
+                        </button>
+                        <span className={styles.checkStatus}>{verifyLabel[v.status]}</span>
+                        <span className={styles.checkDetail}>
+                          {[
+                            !v.qtyMatch ? `수량 일지 ${v.computedQty}주 / 실제 ${v.expectedQty}주` : '',
+                            !v.avgMatch && v.expectedQty > 0
+                              ? `평단 ${fmt(v.computedAvg)} / 실제 ${fmt(v.expectedAvg)} (${v.avgDiffPct.toFixed(1)}%)`
+                              : '',
+                            v.missingBuyQty && v.missingBuyQty > 0 ? `매수 기록 ${v.missingBuyQty}주 부족` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+                {totalSummary.estimatedSellCount > 0 && (
+                  <p className={styles.checkNote}>
+                    추정으로 계산된 매도 {totalSummary.estimatedSellCount}건 합계 {fmtSigned(totalSummary.estimatedPnL)}원이 실현손익에 포함돼 있어요.
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 작성/편집 폼 */}
+        {formOpen && (
+          <section className={styles.formCard}>
+            <div className={styles.formHead}>
+              <h3>{editId ? '일지 수정' : '새 일지'}</h3>
+              <div className={styles.typeSeg} role="group" aria-label="구분">
+                {(['buy', 'sell', 'watch'] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={form.type === v}
+                    className={form.type === v ? styles[`typeOn_${v}`] : ''}
+                    onClick={() => setForm({ ...form, type: v })}
+                  >
+                    {typeLabel[v]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={styles.formGrid}>
+              <label>
+                <span>날짜</span>
+                <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+              </label>
+              <label className={styles.formWide}>
+                <span>종목</span>
+                <input
+                  list="stock-names"
+                  value={form.stockName}
+                  onChange={(e) => setForm({ ...form, stockName: e.target.value })}
+                  placeholder="종목명"
+                />
+                <datalist id="stock-names">
+                  {stocks.map((s) => (
+                    <option key={s.id} value={s.name} />
+                  ))}
+                </datalist>
+              </label>
+              <label>
+                <span>가격</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={form.price || ''}
+                  onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                <span>수량</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={form.quantity || ''}
+                  onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
+                />
+              </label>
+              <div className={styles.formAmount}>
+                <span>금액</span>
+                <b>{form.price > 0 && form.quantity > 0 ? `${fmt(form.price * form.quantity)}원` : '—'}</b>
+              </div>
+            </div>
+
+            <label className={styles.formField}>
+              <span>태그</span>
               <input
                 value={form.tagInput}
                 onChange={(e) => setForm({ ...form, tagInput: e.target.value })}
                 placeholder="#태산 #대선주"
               />
             </label>
-          </div>
+            {allTags.length > 0 && (
+              <div className={styles.tagChips}>
+                {allTags.map(([tag, count]) => (
+                  <button key={tag} type="button" className={styles.tagChip} onClick={() => addTagChip(tag.replace(/^#/, ''))}>
+                    #{tag.replace(/^#/, '')} <span>{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-          {/* 신용거래 체크박스 (매수/매도일 때만 노출) */}
-          {(form.type === 'buy' || form.type === 'sell') && (
-            <div className={styles.creditCheckRow}>
-              <label className={styles.creditCheckLabel}>
-                <input
-                  type="checkbox"
-                  checked={form.isCreditTrade}
-                  onChange={(e) => setForm({ ...form, isCreditTrade: e.target.checked })}
-                />
-                <span>💳 신용/융자 거래</span>
-                <span className={styles.creditCheckHint}>
-                  (체크 시 잔고 합산 시 신용 포지션으로 분리됨)
-                </span>
-              </label>
+            <label className={styles.formField}>
+              <span className={styles.memoHead}>
+                메모
+                <button type="button" className={styles.textBtn} onClick={appendTemplate}>
+                  태산 체크리스트 넣기
+                </button>
+              </span>
+              <textarea
+                value={form.memo}
+                onChange={(e) => setForm({ ...form, memo: e.target.value })}
+                placeholder="매매 근거, 시장 상황 등"
+                rows={4}
+              />
+            </label>
+
+            <div className={styles.formFoot}>
+              {(form.type === 'buy' || form.type === 'sell') ? (
+                <label className={styles.check2}>
+                  <input
+                    type="checkbox"
+                    checked={form.isCreditTrade}
+                    onChange={(e) => setForm({ ...form, isCreditTrade: e.target.checked })}
+                  />
+                  신용/융자 거래 <span className={styles.muted}>(잔고 합산 때 신용 포지션으로 분리)</span>
+                </label>
+              ) : <span />}
+              <div className={styles.formBtns}>
+                <button type="button" className={styles.ghostBtn} onClick={cancelEdit}>취소</button>
+                <button type="button" className={styles.primaryBtn} onClick={handleSubmit} disabled={!form.stockName.trim()}>
+                  {editId ? '수정 저장' : '일지 저장'}
+                </button>
+              </div>
             </div>
-          )}
+          </section>
+        )}
 
-          {allTags.length > 0 && (
-            <div className={styles.tagChips}>
-              <span className={styles.tagChipsLabel}>자주 쓴 태그:</span>
-              {allTags.map(([tag, count]) => (
-                <span
-                  key={tag}
-                  className={styles.tagChip}
-                  onClick={() => addTagChip(tag)}
-                  title="클릭하여 추가"
-                >
-                  #{tag} <span className={styles.tagChipCount}>{count}</span>
-                </span>
+        {/* 필터 */}
+        <section className={styles.toolbar}>
+          <div className={styles.searchRow}>
+            <input
+              className={styles.search}
+              placeholder="종목명"
+              value={filterStock}
+              onChange={(e) => setFilterStock(e.target.value)}
+              aria-label="종목명 검색"
+            />
+            <input
+              className={styles.search}
+              placeholder="#태그"
+              value={filterTag}
+              onChange={(e) => setFilterTag(e.target.value)}
+              aria-label="태그 검색"
+            />
+            <input
+              className={`${styles.search} ${styles.searchWide}`}
+              placeholder="메모 내용 검색"
+              value={filterMemo}
+              onChange={(e) => setFilterMemo(e.target.value)}
+              aria-label="메모 검색"
+            />
+            {hasActiveFilter && (
+              <button type="button" className={styles.textBtn} onClick={clearFilters}>
+                필터 초기화
+              </button>
+            )}
+          </div>
+          <div className={styles.segRow}>
+            <div className={styles.seg} role="group" aria-label="구분">
+              {(['all', 'buy', 'sell', 'watch'] as TypeFilter[]).map((v) => (
+                <button key={v} type="button" aria-pressed={typeFilter === v} className={typeFilter === v ? styles.segOn : ''} onClick={() => setTypeFilter(v)}>
+                  {v === 'all' ? '전체' : typeLabel[v]}
+                </button>
               ))}
             </div>
-          )}
-
-          <label className={styles.memoLabel}>
-            <div className={styles.memoHeader}>
-              <span>메모</span>
-              <button
-                type="button"
-                className={styles.templateBtn}
-                onClick={appendTemplate}
-              >
-                📋 태산 체크리스트 삽입
-              </button>
+            <div className={styles.seg} role="group" aria-label="기간">
+              {([
+                ['all', '전체 기간'],
+                ['1m', '1개월'],
+                ['3m', '3개월'],
+                ['6m', '6개월'],
+                ['1y', '1년'],
+              ] as [PeriodFilter, string][]).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={periodFilter === v} className={periodFilter === v ? styles.segOn : ''} onClick={() => setPeriodFilter(v)}>
+                  {l}
+                </button>
+              ))}
             </div>
-            <textarea
-              value={form.memo}
-              onChange={(e) => setForm({ ...form, memo: e.target.value })}
-              placeholder="매매 근거, 시장 상황 등..."
-              rows={4}
-            />
-          </label>
-          <div className={styles.formActions}>
-            <button className={styles.submitBtn} onClick={handleSubmit}>
-              {editId ? '수정 완료' : '일지 저장'}
-            </button>
-            <button className={styles.cancelEditBtn} onClick={cancelEdit}>
-              취소
-            </button>
+            <div className={styles.seg} role="group" aria-label="손익">
+              {([
+                ['all', '손익 전체'],
+                ['profit', '수익'],
+                ['loss', '손실'],
+              ] as [PnLFilter, string][]).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={pnlFilter === v} className={pnlFilter === v ? styles.segOn : ''} onClick={() => setPnLFilter(v)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <label className={styles.switch} title="거래세 0.18% + 수수료 0.015%">
+              <input type="checkbox" checked={applyFees} onChange={(e) => setApplyFees(e.target.checked)} />
+              <span className={styles.switchTrack} aria-hidden />
+              세금·수수료 차감
+            </label>
           </div>
-        </div>
-      )}
+        </section>
 
-      {/* 강화된 필터 */}
-      <div className={styles.filterBar}>
-        <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>구분</span>
-          <div className={styles.segmented}>
-            {(['all', 'buy', 'sell', 'watch'] as TypeFilter[]).map((v) => (
-              <button
-                key={v}
-                className={`${styles.segBtn} ${typeFilter === v ? styles.segBtnActive : ''} ${
-                  v === 'buy' && typeFilter === v ? styles.segBtnBuy : ''
-                } ${v === 'sell' && typeFilter === v ? styles.segBtnSell : ''}`}
-                onClick={() => setTypeFilter(v)}
-              >
-                {v === 'all' ? '전체' : typeLabel[v]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>기간</span>
-          <div className={styles.segmented}>
-            {([
-              ['all', '전체'],
-              ['1m', '1개월'],
-              ['3m', '3개월'],
-              ['6m', '6개월'],
-              ['1y', '1년'],
-            ] as [PeriodFilter, string][]).map(([v, l]) => (
-              <button
-                key={v}
-                className={`${styles.segBtn} ${periodFilter === v ? styles.segBtnActive : ''}`}
-                onClick={() => setPeriodFilter(v)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>손익</span>
-          <div className={styles.segmented}>
-            {([
-              ['all', '전체'],
-              ['profit', '수익'],
-              ['loss', '손실'],
-            ] as [PnLFilter, string][]).map(([v, l]) => (
-              <button
-                key={v}
-                className={`${styles.segBtn} ${pnlFilter === v ? styles.segBtnActive : ''} ${
-                  v === 'profit' && pnlFilter === v ? styles.segBtnBuy : ''
-                } ${v === 'loss' && pnlFilter === v ? styles.segBtnSell : ''}`}
-                onClick={() => setPnLFilter(v)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.filterTextGroup}>
-          <input
-            className={styles.filterInput}
-            placeholder="종목명"
-            value={filterStock}
-            onChange={(e) => setFilterStock(e.target.value)}
-          />
-          <input
-            className={styles.filterInput}
-            placeholder="#태그"
-            value={filterTag}
-            onChange={(e) => setFilterTag(e.target.value)}
-          />
-          <input
-            className={styles.filterInput}
-            placeholder="메모 검색"
-            value={filterMemo}
-            onChange={(e) => setFilterMemo(e.target.value)}
-          />
-          {hasActiveFilter && (
-            <button className={styles.clearBtn} onClick={clearFilters}>
-              초기화
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 일지 목록 */}
-      {Object.entries(grouped)
-        .sort(([a], [b]) => b.localeCompare(a))
-        .map(([month, list]) => {
-          const ms = computeMonthSummary(list, contextMap);
-          return (
-            <div key={month} className={styles.monthGroup}>
-              <div className={styles.monthHeader}>
-                <h3 className={styles.monthTitle}>{month}</h3>
-                <div className={styles.monthSummary}>
-                  <span className={`${styles.monthStat} ${styles.buyColor}`}>
-                    매수 {ms.buyCount}건
-                  </span>
-                  <span className={`${styles.monthStat} ${styles.sellColor}`}>
-                    매도 {ms.sellCount}건
+        {/* 목록 */}
+        {Object.entries(grouped)
+          .sort(([a], [b]) => b.localeCompare(a))
+          .map(([month, list]) => {
+            const ms = computeMonthSummary(list, contextMap);
+            const mWin = winRateOf(ms);
+            return (
+              <section key={month} className={styles.month}>
+                <div className={styles.monthHead}>
+                  <h3>{monthTitle(month)}</h3>
+                  <span className={styles.monthStats}>
+                    <span>매수 <b className={styles.buy}>{ms.buyCount}</b></span>
+                    <span>매도 <b className={styles.sell}>{ms.sellCount}</b></span>
+                    {ms.watchCount > 0 && <span>관찰 <b>{ms.watchCount}</b></span>}
+                    {mWin !== null && <span>승률 <b>{mWin}%</b></span>}
                   </span>
                   {ms.sellCount > 0 && (
-                    <span
-                      className={`${styles.monthPnL} ${
-                        ms.realizedPnL >= 0 ? styles.buyColor : styles.sellColor
-                      }`}
-                    >
-                      실현 {fmtSigned(ms.realizedPnL)}원
-                    </span>
+                    <span className={`${styles.monthPnl} ${tone(ms.realizedPnL)}`}>실현 {fmtSigned(ms.realizedPnL)}원</span>
                   )}
                 </div>
-              </div>
 
-              <div className={styles.tradeGrid}>
-              {list.map((trade) => {
-                const ctx = contextMap.get(trade.id);
-                const stock = stocks.find((st) => st.name === trade.stockName);
-                const verify = stockVerifications.get(trade.stockName);
-                const amount = trade.price * trade.quantity;
-                const isPnLPositive = ctx?.realizedPnL !== undefined && ctx.realizedPnL >= 0;
-                const relLabel = relativeDateLabel(trade.date);
-                // planGap 해석: 매수는 계획보다 싸게(-) = 유리, 매도는 계획보다 비싸게(+) = 유리
-                const planGapFavorable = ctx?.planGap !== undefined
-                  ? (trade.type === 'buy' ? ctx.planGap <= 0 : ctx.planGap >= 0)
-                  : false;
-                return (
-                  <div
-                    key={trade.id}
-                    className={`${styles.tradeCard} ${
-                      trade.type === 'sell'
-                        ? isPnLPositive
-                          ? styles.tradeCardProfit
-                          : styles.tradeCardLoss
-                        : ''
-                    } ${
-                      verify?.status === 'mismatch' ? styles.tradeCardMismatch : ''
-                    }`}
-                  >
-                    <div className={styles.tradeHeader}>
-                      <span className={styles.tradeDate}>
-                        {trade.date}
-                        {relLabel && (
-                          <span className={styles.tradeDateRel}>{relLabel}</span>
-                        )}
-                      </span>
-                      <span className={`${styles.tradeType} ${typeColorClass[trade.type]}`}>
-                        {typeLabel[trade.type]}
-                        {ctx && ctx.planLevel > 0 && (
-                          <span
-                            className={`${styles.tradeLevel} ${
-                              ctx.exceedsPlan ? styles.tradeLevelExceed : ''
-                            }`}
-                            title={
-                              ctx.exceedsPlan
-                                ? `계획 차수 초과 — 거래 ${ctx.tradeOrder}번째, 계획은 ${
-                                    trade.type === 'buy' ? stock?.buyPlans?.length : stock?.sellPlans?.length
-                                  }차까지`
-                                : `계획 ${ctx.planLevel}차 (거래 ${ctx.tradeOrder}번째)`
-                            }
-                          >
-                            {ctx.exceedsPlan ? `초과(${ctx.tradeOrder})` : `${ctx.planLevel}차`}
-                          </span>
-                        )}
-                      </span>
-                      <span className={styles.tradeStock}>
-                        {trade.stockName}
-                        {stock?.code && (
-                          <span className={styles.tradeStockCode}>({stock.code})</span>
-                        )}
-                        {verify && verify.status === 'mismatch' && (
-                          <span
-                            className={styles.verifyBadgeMismatch}
-                            title={`검증 불일치 — 계산 보유 ${verify.computedQty}주 vs 실제 ${verify.expectedQty}주 (차이 ${verify.qtyDiff >= 0 ? '+' : ''}${verify.qtyDiff}주), 계산 평단 ${fmt(verify.computedAvg)} vs 실제 ${fmt(verify.expectedAvg)} (오차 ${verify.avgDiffPct.toFixed(2)}%)`}
-                          >
-                            ⚠️ 불일치
-                          </span>
-                        )}
-                        {verify && verify.status === 'match' && (
-                          <span
-                            className={styles.verifyBadgeMatch}
-                            title={`검증 통과 — 계산 보유/평단이 실제와 일치 (${verify.computedQty}주, ${fmt(verify.computedAvg)}원)`}
-                          >
-                            ✓ 검증
-                          </span>
-                        )}
-                      </span>
-                      {ctx?.isKiwoom && (
-                        <span className={styles.kiwoomBadge} title="키움 연동 자동 기록">
-                          🤖 자동
+                <div className={styles.list}>
+                  <div className={styles.listHead} aria-hidden>
+                    <span>날짜</span>
+                    <span>구분</span>
+                    <span>종목</span>
+                    <span className={styles.right}>체결</span>
+                    <span>계획 대비</span>
+                    <span>보유 · 평단</span>
+                    <span className={styles.right}>실현손익</span>
+                    <span />
+                  </div>
+                  {list.map((trade) => {
+                    const ctx = contextMap.get(trade.id);
+                    const stock = stocks.find((st) => st.name === trade.stockName);
+                    const verify = stockVerifications.get(trade.stockName);
+                    const amount = trade.price * trade.quantity;
+                    const relLabel = relativeDateLabel(trade.date);
+                    const planGapFavorable =
+                      ctx?.planGap !== undefined ? (trade.type === 'buy' ? ctx.planGap <= 0 : ctx.planGap >= 0) : false;
+                    const isTrade = trade.type === 'buy' || trade.type === 'sell';
+                    const tags = trade.tags || [];
+                    return (
+                      <article key={trade.id} className={`${styles.row} ${styles[`row_${trade.type}`]}`}>
+                        <span className={styles.cDate}>
+                          <b>{dayLabel(trade.date)}</b>
+                          {relLabel && <span className={styles.rel}>{relLabel}</span>}
                         </span>
-                      )}
-                      <span className={styles.tradePrice}>
-                        {fmt(trade.price)}원 × {trade.quantity}
-                        <span className={styles.tradeAmount}> = {fmt(amount)}원</span>
-                      </span>
-                    </div>
 
-                    {ctx && (trade.type === 'buy' || trade.type === 'sell') && (
-                      <div className={styles.contextRow}>
-                        {/* 계획가 대비 비교 (Fix 4) */}
-                        {ctx.planPrice && ctx.planGap !== undefined && (
-                          <span
-                            className={`${styles.planGapChip} ${
-                              planGapFavorable ? styles.planGapGood : styles.planGapBad
-                            }`}
-                            title={`${trade.type === 'buy' ? '매수' : '매도'} 계획가 ${fmt(ctx.planPrice)}원 대비 실제 ${fmt(trade.price)}원 = ${ctx.planGap >= 0 ? '+' : ''}${ctx.planGap.toFixed(2)}%`}
-                          >
-                            계획 {fmt(ctx.planPrice)}원 · {ctx.planGap >= 0 ? '+' : ''}
-                            {ctx.planGap.toFixed(1)}%
-                            <span className={styles.planGapLabel}>
-                              {' '}
-                              {planGapFavorable ? '유리' : '불리'}
+                        <span className={styles.cType}>
+                          <span className={`${styles.typeBadge} ${styles[`type_${trade.type}`]}`}>{typeLabel[trade.type]}</span>
+                          {ctx && ctx.planLevel > 0 && (
+                            <span
+                              className={`${styles.level} ${ctx.exceedsPlan ? styles.levelOver : ''}`}
+                              title={
+                                ctx.exceedsPlan
+                                  ? `계획 차수 초과 — 거래 ${ctx.tradeOrder}번째, 계획은 ${
+                                      trade.type === 'buy' ? stock?.buyPlans?.length : stock?.sellPlans?.length
+                                    }차까지`
+                                  : `계획 ${ctx.planLevel}차 (거래 ${ctx.tradeOrder}번째)`
+                              }
+                            >
+                              {ctx.exceedsPlan ? `초과` : `${ctx.planLevel}차`}
                             </span>
-                          </span>
-                        )}
-                        {trade.type === 'buy' && ctx.avgBefore > 0 && (
-                          <span className={styles.contextChip}>
-                            평단 {fmt(ctx.avgBefore)} → <b>{fmt(ctx.avgAfter)}</b>원
-                            {ctx.avgBefore > 0 && (
-                              <span className={styles.contextDelta}>
-                                {' '}
-                                ({((ctx.avgAfter - ctx.avgBefore) / ctx.avgBefore * 100).toFixed(1)}%)
+                          )}
+                        </span>
+
+                        <span className={styles.cName}>
+                          <button
+                            type="button"
+                            className={styles.linkName}
+                            onClick={() => setFilterStock(trade.stockName)}
+                            title="이 종목 일지만 보기"
+                          >
+                            {trade.stockName}
+                          </button>
+                          <span className={styles.nameMeta}>
+                            {stock?.code && <span>{stock.code.replace(/^A/, '')}</span>}
+                            {ctx?.isKiwoom && <span className={styles.autoTag}>자동</span>}
+                            {trade.isCreditTrade && <span className={styles.autoTag}>신용</span>}
+                            {verify && verify.status === 'mismatch' && (
+                              <span
+                                className={styles.badTag}
+                                title={`일지 계산 보유 ${verify.computedQty}주 / 실제 ${verify.expectedQty}주, 평단 ${fmt(verify.computedAvg)} / ${fmt(verify.expectedAvg)}`}
+                              >
+                                불일치
                               </span>
                             )}
                           </span>
-                        )}
-                        {trade.type === 'buy' && ctx.avgBefore === 0 && (
-                          <span className={styles.contextChip}>
-                            평단 신규 <b>{fmt(ctx.avgAfter)}</b>원
-                          </span>
-                        )}
-                        <span className={styles.contextChip}>
-                          보유 {ctx.qtyBefore} → <b>{ctx.qtyAfter}</b>주
                         </span>
-                        {trade.type === 'sell' && ctx.isEstimated && (
-                          <span
-                            className={styles.estimatedBadge}
-                            title={ctx.estimatedReason}
-                          >
-                            ⚠️ 추정
-                          </span>
-                        )}
-                        {trade.type === 'sell' && ctx.fees !== undefined && ctx.fees > 0 && (
-                          <span className={styles.feeChip} title="거래세 0.18% + 수수료 0.015%">
-                            -{fmt(ctx.fees)}원 세금/수수료
-                          </span>
-                        )}
-                        {trade.type === 'sell' && ctx.realizedPnL !== undefined && (
-                          <span
-                            className={`${styles.contextPnL} ${
-                              isPnLPositive ? styles.pnlProfit : styles.pnlLoss
-                            }`}
-                          >
-                            실현 {fmtSigned(ctx.realizedPnL)}원
-                            <span className={styles.pnlPercent}>
-                              {' '}
-                              ({(ctx.pnlPercent || 0) >= 0 ? '+' : ''}
-                              {(ctx.pnlPercent || 0).toFixed(1)}%)
+
+                        <span className={`${styles.cFill} ${styles.right}`}>
+                          {isTrade || trade.price > 0 ? (
+                            <>
+                              <b>{fmt(trade.price)}원 × {trade.quantity.toLocaleString()}</b>
+                              <span className={styles.muted}>{fmt(amount)}원</span>
+                            </>
+                          ) : (
+                            <span className={styles.muted}>—</span>
+                          )}
+                        </span>
+
+                        <span className={styles.cPlan}>
+                          {ctx?.planPrice && ctx.planGap !== undefined ? (
+                            <span
+                              className={planGapFavorable ? styles.planGood : styles.planBad}
+                              title={`계획가 ${fmt(ctx.planPrice)}원 대비 ${ctx.planGap >= 0 ? '+' : ''}${ctx.planGap.toFixed(2)}%`}
+                            >
+                              {fmt(ctx.planPrice)} · {ctx.planGap >= 0 ? '+' : ''}
+                              {ctx.planGap.toFixed(1)}% {planGapFavorable ? '유리' : '불리'}
                             </span>
-                          </span>
+                          ) : (
+                            <span className={styles.muted}>—</span>
+                          )}
+                        </span>
+
+                        <span className={styles.cHold}>
+                          {ctx && isTrade ? (
+                            <>
+                              <span>
+                                {ctx.qtyBefore.toLocaleString()} → <b>{ctx.qtyAfter.toLocaleString()}주</b>
+                              </span>
+                              {trade.type === 'buy' && (
+                                <span className={styles.muted}>
+                                  {ctx.avgBefore > 0 ? (
+                                    <>
+                                      평단 {fmt(ctx.avgAfter)} ({(((ctx.avgAfter - ctx.avgBefore) / ctx.avgBefore) * 100).toFixed(1)}%)
+                                    </>
+                                  ) : (
+                                    <>평단 신규 {fmt(ctx.avgAfter)}</>
+                                  )}
+                                </span>
+                              )}
+                              {trade.type === 'sell' && ctx.fees !== undefined && ctx.fees > 0 && (
+                                <span className={styles.muted} title="거래세 0.18% + 수수료 0.015%">
+                                  비용 {fmt(ctx.fees)}원
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className={styles.muted}>—</span>
+                          )}
+                        </span>
+
+                        <span className={`${styles.cPnl} ${styles.right}`}>
+                          {trade.type === 'sell' && ctx?.realizedPnL !== undefined ? (
+                            <>
+                              <b className={tone(ctx.realizedPnL)}>{fmtSigned(ctx.realizedPnL)}원</b>
+                              <span className={tone(ctx.pnlPercent || 0)}>
+                                {(ctx.pnlPercent || 0) >= 0 ? '+' : ''}
+                                {(ctx.pnlPercent || 0).toFixed(1)}%
+                                {ctx.isEstimated && (
+                                  <span className={styles.estTag} title={ctx.estimatedReason}>
+                                    추정
+                                  </span>
+                                )}
+                              </span>
+                            </>
+                          ) : trade.type === 'sell' ? (
+                            <span className={styles.estTag} title={ctx?.estimatedReason}>
+                              계산 불가
+                            </span>
+                          ) : (
+                            <span className={styles.muted}>—</span>
+                          )}
+                        </span>
+
+                        <span className={styles.cAct}>
+                          <button type="button" className={styles.iconBtn} onClick={() => startEdit(trade)} aria-label={`${trade.stockName} 일지 수정`} title="수정">
+                            <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden>
+                              <path d="M13.6 3.4a2 2 0 0 1 2.9 2.9L7.4 15.4l-3.6.8.8-3.6 9-9.2Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.iconBtn} ${styles.iconDanger}`}
+                            onClick={() => {
+                              if (confirm(`${trade.date} ${trade.stockName} ${typeLabel[trade.type]} 일지를 삭제할까요?`)) onDelete(trade.id);
+                            }}
+                            aria-label={`${trade.stockName} 일지 삭제`}
+                            title="삭제"
+                          >
+                            <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden>
+                              <path d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                        </span>
+
+                        {(trade.memo || tags.length > 0) && (
+                          <div className={styles.cNote}>
+                            {trade.memo && <p className={styles.memo}>{trade.memo}</p>}
+                            {tags.length > 0 && (
+                              <span className={styles.tags}>
+                                {tags.map((tag, i) => (
+                                  <button key={i} type="button" className={styles.tag} onClick={() => setFilterTag(tag)} title="이 태그로 거르기">
+                                    #{tag.replace(/^#/, '')}
+                                  </button>
+                                ))}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        {trade.type === 'sell' && ctx.realizedPnL === undefined && (
-                          <span className={styles.uncalcChip} title={ctx.estimatedReason}>
-                            ⚠️ 손익 계산 불가
-                          </span>
-                        )}
-                      </div>
-                    )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
 
-                    {trade.memo && <p className={styles.tradeMemo}>{trade.memo}</p>}
-
-                    {(trade.tags || []).length > 0 && (
-                      <div className={styles.tradeTags}>
-                        {(trade.tags || []).map((tag, i) => (
-                          <span key={i} className={styles.tag}>
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className={styles.tradeActions}>
-                      <button onClick={() => startEdit(trade)}>수정</button>
-                      <button
-                        onClick={() => {
-                          if (confirm('삭제하시겠습니까?')) onDelete(trade.id);
-                        }}
-                      >
-                        삭제
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              </div>
-            </div>
-          );
-        })}
-
-      {filtered.length === 0 && (
-        <p className={styles.empty}>
-          {hasActiveFilter ? '조건에 맞는 일지가 없습니다. 필터를 초기화해보세요.' : '매매 일지가 없습니다.'}
-        </p>
-      )}
+        {filtered.length === 0 && (
+          <div className={styles.empty}>
+            <p>{hasActiveFilter ? '조건에 맞는 일지가 없습니다.' : '아직 매매 일지가 없습니다.'}</p>
+            {hasActiveFilter && (
+              <button type="button" className={styles.ghostBtn} onClick={clearFilters}>
+                필터 초기화
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

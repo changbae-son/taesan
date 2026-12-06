@@ -2720,3 +2720,94 @@
 @media (max-width: 768px) {
   .btnCell { white-space: normal; }
 }
+
+/* ─────────────────────────────────────────────
+   리디자인 4단계: 아래쪽 카드·계획표를 위쪽(2단계) 디자인에 맞춤
+   — 그림자 대신 테두리, 둥근 모서리, 행 간격·색 톤 통일
+   ───────────────────────────────────────────── */
+.container .card {
+  background: #fff;
+  border: 1px solid #e3e7ee;
+  border-radius: 14px;
+  box-shadow: none;
+  padding: 18px 20px;
+}
+
+.container .cardTitle {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.plansRow { gap: 16px; }
+
+.planCardHeader {
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f3f7;
+}
+
+.planStatsBuy,
+.planStatsSell {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.planStatsBuy { color: #d92d20; background: #fdedec; }
+.planStatsSell { color: #175cd3; background: #eaf2ff; }
+
+.planTableCompact { font-size: 12.5px; }
+
+.planTableCompact td {
+  padding: 8px 4px;
+  border-bottom: 1px solid #f1f3f7;
+}
+
+.planTableCompact tr:last-child td { border-bottom: 0; }
+
+/* 체결 행: 진한 분홍/파랑 대신 옅은 틴트 + 왼쪽 색 막대 */
+.filledRow { background: #fef6f5 !important; }
+.filledRow td:first-child { box-shadow: inset 3px 0 0 #d92d20; }
+.sellFilledRow { background: #f3f7ff !important; }
+.sellFilledRow td:first-child { box-shadow: inset 3px 0 0 #175cd3; }
+.maFilledRow { background: #fffaf2 !important; }
+.maFilledRow td:first-child { box-shadow: inset 3px 0 0 #f79009; }
+
+.selectedBuyRow td { border-top-color: #14213d !important; border-bottom-color: #14213d !important; }
+
+.planTable { font-size: 13px; }
+
+.planTable th {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5b6474;
+  background: #f1f3f7;
+  border-bottom: 0;
+  padding: 8px 10px;
+}
+
+.planTable th:first-child { border-radius: 8px 0 0 8px; }
+.planTable th:last-child { border-radius: 0 8px 8px 0; }
+
+.planTable td {
+  padding: 10px;
+  border-bottom: 1px solid #f1f3f7;
+}
+
+.planTable tr:last-child td { border-bottom: 0; }
+
+.fillBtn {
+  border-color: #e3e7ee;
+  border-radius: 7px;
+  background: #fff;
+  font-weight: 600;
+}
+
+.fillBtn:hover { background: #f1f3f7; }
+
+@media (max-width: 768px) {
+  .container .card { padding: 14px; border-radius: 12px; }
+}
