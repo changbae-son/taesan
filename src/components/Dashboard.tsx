@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from 'recharts';
 import type { Stock, Trade, Snapshot } from '../types';
+import { computeContexts } from '../utils/tradeLedger';
 import styles from './Dashboard.module.css';
 
 interface Props {
@@ -36,10 +37,16 @@ const TIP_STYLE = {
 };
 const SYSTEM_TAGS = new Set(['#키움동기화', '#단위의심', '키움동기화', '단위의심']);
 
-// 키움 표준 수수료/세금 (StockDetail과 동일 기준)
-const BUY_FEE_RATE = 0.00015;  // 매수 수수료 0.015%
-const SELL_FEE_RATE = 0.00015; // 매도 수수료 0.015%
-const SELL_TAX_RATE = 0.0020;  // 매도 거래세 0.18~0.20% (평균 0.20%)
+// 매도 1건의 손익·원가 — 매매일지와 같은 원장(computeContexts) 기준
+//  원가 = 매도금액 − 손익 − 비용
+type Ledger = ReturnType<typeof computeContexts>['contexts'];
+function sellPnlOf(ledger: Ledger, t: Trade) {
+  const ctx = ledger.get(t.id);
+  if (!ctx || ctx.realizedPnL === undefined) return null;
+  const fees = ctx.fees || 0;
+  const cost = t.price * t.quantity - ctx.realizedPnL - fees;
+  return { pnl: ctx.realizedPnL, fees, cost, estimated: !!ctx.isEstimated };
+}
 
 type Period = 'all' | 'year' | 'month' | 'week';
 
@@ -70,7 +77,7 @@ function getPeriodStart(period: Period): Date {
 
 export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: Props) {
   // ─── A. 수수료/세금 표시 토글 + B. 기간 필터 ───
-  const [showNet, setShowNet] = useState(false);
+  const [showNet, setShowNet] = useState(true); // 매매일지와 같은 기본값 (세금·수수료 차감)
   const [period, setPeriod] = useState<Period>('all');
   const [warnOpen, setWarnOpen] = useState(false);
   const [showAllHold, setShowAllHold] = useState(false);
@@ -86,76 +93,8 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
     });
   }, [trades, period]);
 
-  // ─── 종목별 전체 기간 평균 매수단가 (기간 필터와 무관 — 기간 내 매도의 원가 기준) ───
-  const allAvgBuy = useMemo(() => {
-    const amt: Record<string, number> = {};
-    const qty: Record<string, number> = {};
-    for (const t of trades) {
-      if (t.type !== 'buy' || !t.stockName) continue;
-      const p = Number(t.price) || 0;
-      const q = Number(t.quantity) || 0;
-      if (p <= 0 || q <= 0) continue;
-      amt[t.stockName] = (amt[t.stockName] || 0) + p * q;
-      qty[t.stockName] = (qty[t.stockName] || 0) + q;
-    }
-    const out: Record<string, number> = {};
-    for (const k of Object.keys(amt)) out[k] = qty[k] > 0 ? amt[k] / qty[k] : 0;
-    return out;
-  }, [trades]);
-
-  // ─── 종목별 매수/매도 집계 (trades 기반 정확 계산) ───
-  const perStock = useMemo(() => {
-    const map: Record<
-      string,
-      {
-        name: string;
-        boughtAmt: number;
-        boughtQty: number;
-        soldAmt: number;
-        soldQty: number;
-        avgBuyPrice: number;
-        realized: number;     // gross
-        realizedNet: number;  // net (수수료/세금 차감)
-        fees: number;
-      }
-    > = {};
-    for (const t of filteredTrades) {
-      if (!t.stockName) continue;
-      const k = t.stockName;
-      if (!map[k]) {
-        map[k] = { name: k, boughtAmt: 0, boughtQty: 0, soldAmt: 0, soldQty: 0, avgBuyPrice: 0, realized: 0, realizedNet: 0, fees: 0 };
-      }
-      const price = Number(t.price) || 0;
-      const qty = Number(t.quantity) || 0;
-      if (qty <= 0 || price <= 0) continue;
-      if (t.type === 'buy') {
-        map[k].boughtAmt += price * qty;
-        map[k].boughtQty += qty;
-      } else if (t.type === 'sell') {
-        map[k].soldAmt += price * qty;
-        map[k].soldQty += qty;
-      }
-    }
-    Object.values(map).forEach((s) => {
-      // 원가 = 전체 기간 평균 매수단가 (월별 실현손익과 같은 기준)
-      //  매수 기록이 하나도 없으면 원가를 알 수 없음 → 매도금액 전체가 이익으로 잡히지 않게 제외
-      s.avgBuyPrice = allAvgBuy[s.name] || 0;
-      if (s.avgBuyPrice <= 0) {
-        s.realized = 0;
-        s.realizedNet = 0;
-        s.fees = 0;
-        return;
-      }
-      s.realized = s.soldAmt - s.soldQty * s.avgBuyPrice;
-      // 수수료/세금: 매수 0.015% + 매도 0.015% + 매도 거래세 0.20%
-      const buyFee = s.soldQty * s.avgBuyPrice * BUY_FEE_RATE;
-      const sellFee = s.soldAmt * SELL_FEE_RATE;
-      const sellTax = s.soldAmt * SELL_TAX_RATE;
-      s.fees = buyFee + sellFee + sellTax;
-      s.realizedNet = s.realized - s.fees;
-    });
-    return map;
-  }, [filteredTrades, allAvgBuy]);
+  // ─── 실현손익 원장 (매매일지와 같은 계산: 매도 시점 이동평균 평단, 0.195% 차감) ───
+  const ledger = useMemo(() => computeContexts(trades, stocks, showNet).contexts, [trades, stocks, showNet]);
 
   // ─── 전체 KPI ───
   const kpi = useMemo(() => {
@@ -165,16 +104,30 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
     );
 
     let totalBoughtAmt = 0;
-    let totalRealizedGross = 0;
-    let totalRealizedNet = 0;
+    let totalRealized = 0;
     let totalFees = 0;
-    for (const ps of Object.values(perStock)) {
-      totalBoughtAmt += ps.boughtAmt;
-      totalRealizedGross += ps.realized;
-      totalRealizedNet += ps.realizedNet;
-      totalFees += ps.fees;
+    let soldCost = 0;
+    let wins = 0;
+    let losses = 0;
+    let estimatedCount = 0;
+    let uncalcCount = 0;
+    for (const t of filteredTrades) {
+      const price = Number(t.price) || 0;
+      const qty = Number(t.quantity) || 0;
+      if (t.type === 'buy' && price > 0 && qty > 0) totalBoughtAmt += price * qty;
+      if (t.type !== 'sell') continue;
+      const r = sellPnlOf(ledger, t);
+      if (!r) {
+        uncalcCount++;
+        continue;
+      }
+      totalRealized += r.pnl;
+      totalFees += r.fees;
+      soldCost += r.cost;
+      if (r.pnl >= 0) wins++;
+      else losses++;
+      if (r.estimated) estimatedCount++;
     }
-    const totalRealized = showNet ? totalRealizedNet : totalRealizedGross;
 
     let unrealized = 0;
     let holdingMarketValue = 0;
@@ -190,7 +143,7 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
       }
     }
 
-    const realizedPct = totalBoughtAmt > 0 ? (totalRealized / totalBoughtAmt) * 100 : 0;
+    const realizedPct = soldCost > 0 ? (totalRealized / soldCost) * 100 : 0;
     const unrealizedPct = holdingCostBasis > 0 ? (unrealized / holdingCostBasis) * 100 : 0;
 
     return {
@@ -199,16 +152,19 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
       totalCount: stocks.length,
       totalBoughtAmt,
       totalRealized,
-      totalRealizedGross,
-      totalRealizedNet,
       totalFees,
       realizedPct,
+      wins,
+      losses,
+      winRate: wins + losses > 0 ? (wins / (wins + losses)) * 100 : null,
+      estimatedCount,
+      uncalcCount,
       unrealized,
       unrealizedPct,
       holdingMarketValue,
       holdingCostBasis,
     };
-  }, [stocks, perStock, showNet]);
+  }, [stocks, filteredTrades, ledger]);
 
   // ─── D. 매수 trade 누락 경고 (감자/합병 보정 이력 있는 종목은 정상으로 간주, 제외) ───
   const stocksWithCorporateActions = useMemo(() => {
@@ -253,43 +209,20 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
     return issues.sort((a, b) => b.gap - a.gap);
   }, [trades, stocksWithCorporateActions]);
 
-  // ─── 월별 실현손익 (전체 trades 기준, 기간 필터 무시) ───
-  const monthlyRealized = useMemo(() => {
-    // 1) 전체 기간 stock별 평균 매수단가 계산
-    const stockBoughtAmt: Record<string, number> = {};
-    const stockBoughtQty: Record<string, number> = {};
+  // ─── 월별 실현손익 (전체 기간, 기간 필터 무시) ───
+  const monthlyValue = useMemo(() => {
+    const monthMap: Record<string, { month: string; value: number }> = {};
     for (const t of trades) {
-      if (t.type !== 'buy' || !t.stockName) continue;
-      const price = Number(t.price) || 0;
-      const qty = Number(t.quantity) || 0;
-      if (price <= 0 || qty <= 0) continue;
-      stockBoughtAmt[t.stockName] = (stockBoughtAmt[t.stockName] || 0) + price * qty;
-      stockBoughtQty[t.stockName] = (stockBoughtQty[t.stockName] || 0) + qty;
-    }
-    const stockAvgBuy: Record<string, number> = {};
-    for (const name of Object.keys(stockBoughtAmt)) {
-      const q = stockBoughtQty[name];
-      stockAvgBuy[name] = q > 0 ? stockBoughtAmt[name] / q : 0;
-    }
-    // 2) 월별 sell trade 집계
-    const monthMap: Record<string, { month: string; gross: number; net: number }> = {};
-    for (const t of trades) {
-      if (t.type !== 'sell' || !t.stockName || !t.date) continue;
+      if (t.type !== 'sell' || !t.date) continue;
+      const r = sellPnlOf(ledger, t);
+      if (!r) continue;
       const m = t.date.slice(0, 7);
-      const price = Number(t.price) || 0;
-      const qty = Number(t.quantity) || 0;
-      const avgBuy = stockAvgBuy[t.stockName] || 0;
-      if (avgBuy <= 0 || qty <= 0 || price <= 0) continue;
-      const gross = (price - avgBuy) * qty;
-      const sellAmt = price * qty;
-      const fees = avgBuy * qty * BUY_FEE_RATE + sellAmt * (SELL_FEE_RATE + SELL_TAX_RATE);
-      const net = gross - fees;
-      if (!monthMap[m]) monthMap[m] = { month: m, gross: 0, net: 0 };
-      monthMap[m].gross += gross;
-      monthMap[m].net += net;
+      (monthMap[m] ||= { month: m, value: 0 }).value += r.pnl;
     }
-    return Object.values(monthMap).sort((a, b) => a.month.localeCompare(b.month));
-  }, [trades]);
+    return Object.values(monthMap)
+      .map((m) => ({ month: m.month, value: Math.round(m.value) }))
+      .sort((a, b) => a.month.localeCompare(b.month));
+  }, [trades, ledger]);
 
   // ─── 종목별 손익% (보유 종목만) ───
   const profitData = useMemo(
@@ -310,15 +243,11 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
   // ─── 누적 실현손익 (월별 합계 누적) ───
   const cumulative = useMemo(() => {
     let acc = 0;
-    return monthlyRealized.map((m) => {
-      acc += showNet ? m.net : m.gross;
-      return { month: m.month, value: Math.round(acc) };
+    return monthlyValue.map((m) => {
+      acc += m.value;
+      return { month: m.month, value: acc };
     });
-  }, [monthlyRealized, showNet]);
-  const monthlyValue = useMemo(
-    () => monthlyRealized.map((m) => ({ month: m.month, value: Math.round(showNet ? m.net : m.gross) })),
-    [monthlyRealized, showNet]
-  );
+  }, [monthlyValue]);
   const bestMonth = useMemo(
     () => monthlyValue.reduce<{ month: string; value: number } | null>((b, m) => (!b || m.value > b.value ? m : b), null),
     [monthlyValue]
@@ -400,33 +329,27 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
     ];
   }, [stocks]);
 
-  // ─── 종목별 매도 성과 (매매 기록 기준, 전체 기간) ───
-  //  사이클 profitPercent는 계획표 체결 기준이라 기록 누락 시 −100%로 잡혀 승률 계산에 쓰지 않는다.
-  //  매수 기록이 매도보다 적은 종목(데이터 점검 대상)은 제외.
+  // ─── 종목별 매도 성과 (매매일지 원장 기준, 전체 기간) ───
+  //  종목별 매도 손익 합 ÷ 매도 원가 합. 사이클 profitPercent(계획표 기준, 기록 누락 시 −100%)는 쓰지 않는다.
   const cycleStats = useMemo(() => {
-    const m: Record<string, { boughtAmt: number; boughtQty: number; soldAmt: number; soldQty: number; firstBuy: string; lastSell: string }> = {};
+    const m: Record<string, { pnl: number; cost: number; firstBuy: string; lastSell: string }> = {};
     for (const t of trades) {
-      if (!t.stockName) continue;
-      const price = Number(t.price) || 0;
-      const qty = Number(t.quantity) || 0;
-      if (price <= 0 || qty <= 0) continue;
-      const r = (m[t.stockName] ||= { boughtAmt: 0, boughtQty: 0, soldAmt: 0, soldQty: 0, firstBuy: '', lastSell: '' });
+      if (!t.stockName || !t.date) continue;
+      const r = (m[t.stockName] ||= { pnl: 0, cost: 0, firstBuy: '', lastSell: '' });
       if (t.type === 'buy') {
-        r.boughtAmt += price * qty;
-        r.boughtQty += qty;
-        if (t.date && (!r.firstBuy || t.date < r.firstBuy)) r.firstBuy = t.date;
+        if (!r.firstBuy || t.date < r.firstBuy) r.firstBuy = t.date;
       } else if (t.type === 'sell') {
-        r.soldAmt += price * qty;
-        r.soldQty += qty;
-        if (t.date && t.date > r.lastSell) r.lastSell = t.date;
+        const x = sellPnlOf(ledger, t);
+        if (!x) continue;
+        r.pnl += x.pnl;
+        r.cost += x.cost;
+        if (t.date > r.lastSell) r.lastSell = t.date;
       }
     }
     const all: { profitPercent: number; days: number | null; stockName: string }[] = [];
     for (const [name, r] of Object.entries(m)) {
-      if (r.soldQty <= 0 || r.boughtQty <= 0 || r.boughtQty < r.soldQty) continue;
-      const avg = r.boughtAmt / r.boughtQty;
-      const cost = avg * r.soldQty;
-      const pct = cost > 0 ? ((r.soldAmt - cost) / cost) * 100 : 0;
+      if (r.cost <= 0) continue;
+      const pct = (r.pnl / r.cost) * 100;
       const days =
         r.firstBuy && r.lastSell
           ? Math.max(0, Math.round((new Date(r.lastSell).getTime() - new Date(r.firstBuy).getTime()) / 86400000))
@@ -467,7 +390,7 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
       best,
       worst,
     };
-  }, [trades]);
+  }, [trades, ledger]);
 
   // ─── 매매 패턴 분석 ───
   const ruleACount = stocks.filter((s) => s.rule === 'A').length;
@@ -514,12 +437,12 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
   return (
     <div className={styles.root}>
       <div className={styles.wrap}>
-        {/* 머리말 + 기간/Net */}
+        {/* 머리말 + 기간/비용 */}
         <header className={styles.head}>
           <div>
             <h2 className={styles.title}>통계</h2>
             <p className={styles.sub}>
-              실현손익은 매도 기록 기준 · 종목별 평균매수가로 계산 · {showNet ? '수수료·세금 차감(Net)' : '수수료·세금 미반영(Gross)'}
+              실현손익은 매매 일지와 같은 기준 · 매도한 시점의 평단으로 계산 · {showNet ? '세금·수수료 차감' : '세전'}
             </p>
           </div>
           <div className={styles.controls}>
@@ -536,10 +459,10 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
                 </button>
               ))}
             </div>
-            <label className={styles.switch} title="키움 표준 수수료 0.015% + 매도 거래세 0.20% 차감">
+            <label className={styles.switch} title="매도금액의 0.195% 차감 (거래세 0.18% + 수수료 0.015%) — 매매 일지와 같음">
               <input type="checkbox" checked={showNet} onChange={(e) => setShowNet(e.target.checked)} />
               <span className={styles.switchTrack} aria-hidden />
-              수수료·세금 반영
+              세금·수수료 차감
             </label>
           </div>
         </header>
@@ -581,12 +504,15 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
           <div className={`${styles.kpi} ${styles.kpiMain}`}>
             <span className={styles.kpiLabel}>
               실현손익 · {PERIOD_LABEL[period]}
-              <span className={styles.badge}>{showNet ? 'Net' : 'Gross'}</span>
+              <span className={styles.badge}>{showNet ? '세금·수수료 차감' : '세전'}</span>
             </span>
             <span className={`${styles.kpiValue} ${tone(kpi.totalRealized)}`}>{fmtSign(kpi.totalRealized)}원</span>
             <span className={styles.kpiSub}>
-              매수금액 대비 <b className={tone(kpi.realizedPct)}>{fmtPct(kpi.realizedPct, 2)}</b>
-              {showNet && kpi.totalFees > 0 && <> · 비용 −{fmt(kpi.totalFees)}원</>}
+              매도 원가 대비 <b className={tone(kpi.realizedPct)}>{fmtPct(kpi.realizedPct, 2)}</b>
+              {showNet && kpi.totalFees > 0 && <> · 비용 {fmt(kpi.totalFees)}원</>}
+              {kpi.estimatedCount > 0 && (
+                <span title="매수 기록이 부족해 종목 평단으로 계산한 매도 (매매 일지 '추정'과 같음)"> · 추정 {kpi.estimatedCount}건 포함</span>
+              )}
             </span>
           </div>
           <div className={styles.kpi}>
@@ -597,12 +523,10 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
             </span>
           </div>
           <div className={styles.kpi}>
-            <span className={styles.kpiLabel}>승률 · 매도한 종목</span>
-            <span className={styles.kpiValue}>
-              {cycleStats.count > 0 ? `${cycleStats.winRate.toFixed(0)}%` : '—'}
-            </span>
+            <span className={styles.kpiLabel}>매도 승률 · {PERIOD_LABEL[period]}</span>
+            <span className={styles.kpiValue}>{kpi.winRate === null ? '—' : `${kpi.winRate.toFixed(0)}%`}</span>
             <span className={styles.kpiSub}>
-              {cycleStats.count > 0 ? `${cycleStats.count}종목 중 ${cycleStats.wins}종목 수익` : '매도 기록 없음'}
+              {kpi.winRate === null ? '매도 기록 없음' : `수익 ${kpi.wins} · 손실 ${kpi.losses}`}
             </span>
           </div>
           <div className={styles.kpi}>
@@ -750,7 +674,7 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
             <div className={styles.cardHead}>
               <div>
                 <h3 className={styles.cardTitle}>종목별 매도 성과</h3>
-                <p className={styles.cardSub}>매도한 {cycleStats.count}종목 · 전체 기간 · 매수 기록이 부족한 종목 제외</p>
+                <p className={styles.cardSub}>매도한 {cycleStats.count}종목 · 전체 기간 · 종목별 매도 손익 ÷ 매도 원가</p>
               </div>
             </div>
             {cycleStats.count === 0 ? (
@@ -759,7 +683,7 @@ export default function Dashboard({ stocks, trades, snapshots, onSelectStock }: 
               <>
                 <div className={styles.statGrid}>
                   <div>
-                    <span className={styles.statLabel}>승률</span>
+                    <span className={styles.statLabel}>종목 승률</span>
                     <b>{cycleStats.winRate.toFixed(0)}%</b>
                   </div>
                   <div>
