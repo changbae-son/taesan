@@ -47,8 +47,9 @@
   min-width: 0;
 }
 
-.decision { flex: 2 1 520px; }
-.position { flex: 1 1 320px; }
+/* 관망 등 내용 적은 판단 카드는 좁게, 내용 많은 포지션 카드는 넓게 */
+.decision { flex: 1 1 300px; }
+.position { flex: 2 1 460px; }
 .ladderCard { flex: 1 1 100%; gap: 10px; }
 
 .toneBuy { border: 1.5px solid var(--buy); }
@@ -106,7 +107,8 @@
 }
 
 .orderStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.posGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+/* 넓은 포지션 카드에선 지표를 한 줄(최대 4열)로 펼쳐 줄 수를 줄임 */
+.posGrid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px 16px; }
 
 .orderStats dt,
 .posGrid dt {
@@ -395,6 +397,7 @@
   .orderStats { gap: 8px; }
   .big { font-size: 21px; }
   .nextGrid { grid-template-columns: 1fr; }
+  .posGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ladderLine { left: 83px; }
   .ladderRow { grid-template-columns: 66px 34px minmax(0, 1fr) auto; }
   .mapCols { gap: 6px 10px; }
