@@ -33,7 +33,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
-  align-items: flex-start;
+  align-items: stretch;
 }
 
 .card {
@@ -173,13 +173,16 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  flex: 1 1 auto; /* 카드 높이가 짝 카드에 맞춰 늘면 액션 박스가 빈 공간을 채움 */
+  align-content: stretch;
 }
 
 .nextBox {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 12px;
   background: var(--surface2);
   min-width: 0;
