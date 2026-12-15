@@ -327,6 +327,62 @@
 .tagBuy { background: var(--buy); }
 .tagSell { background: var(--sell); }
 
+/* ── 가격 지도 2열 (매도·저항 | 매수·지지) ── */
+.mapPivot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border-radius: 10px;
+}
+.pivotCur { display: flex; align-items: baseline; gap: 8px; }
+.pivotLabel { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pivotPrice { font-size: 20px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.pivotRef { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; }
+.pivotRefPrice { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.mapCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+}
+.mapCol { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mapColHead {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 2px 4px 5px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 3px;
+}
+.mapHeadSell { color: var(--sell); }
+.mapHeadBuy { color: var(--buy); }
+.mapEmpty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
+
+.mapRow {
+  display: grid;
+  grid-template-columns: minmax(50px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.mapRowTag { background: var(--surface2); }
+.mapPrice { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mapLabel { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.mapRow > span:last-child {
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .card { padding: 16px; }
   .decision,
@@ -336,4 +392,7 @@
   .nextGrid { grid-template-columns: 1fr; }
   .ladderLine { left: 83px; }
   .ladderRow { grid-template-columns: 66px 34px minmax(0, 1fr) auto; }
+  .mapCols { gap: 6px 10px; }
+  .mapRow { grid-template-columns: minmax(46px, auto) minmax(0, 1fr) auto; gap: 5px; font-size: 12px; }
+  .mapRow > span:last-child { font-size: 11px; }
 }

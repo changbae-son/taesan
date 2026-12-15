@@ -108,7 +108,7 @@ export default function DetailOverview({
     if (s.price > 0) {
       levels.push({
         p: s.price,
-        label: `+${s.percent}% 매도${s.percent >= 25 ? ' · 수동' : ''}`,
+        label: `+${s.percent}%${s.percent >= 25 ? ' · 수동' : ''}`,
         kind: 'sell',
         tag: i === 0 ? (sellReached ? '도달' : '다음 매도') : undefined,
       });
@@ -120,7 +120,7 @@ export default function DetailOverview({
     if (b.price > 0) {
       levels.push({
         p: b.price,
-        label: `${b.level}차 매수${b.rule === 'B' ? ' · 룰B' : ''}`,
+        label: `${b.level}차${b.rule === 'B' ? ' · 룰B' : ''}`,
         kind: 'buy',
         tag: i === 0 ? (buyReached ? '조건 충족' : '다음 매수') : undefined,
       });
@@ -131,6 +131,13 @@ export default function DetailOverview({
   });
   if (hasCur) levels.push({ p: cur, label: '현재가', kind: 'cur' });
   levels.sort((a, b) => b.p - a.p || (a.kind === 'cur' ? -1 : 1));
+
+  // 2열 분할: 왼쪽=매도·저항, 오른쪽=매수·지지, 가운데 피벗=현재가·평단/저점(ref)
+  //  MA는 현재가 기준 위=저항(왼쪽) / 아래=지지(오른쪽)로 보냄 (kind로 분류해 매수차수가 현재가 위에 있어도 매수열 유지)
+  const sellCol = levels.filter((l) => l.kind === 'sell' || (l.kind === 'ma' && l.p > cur));
+  const buyCol = levels.filter((l) => l.kind === 'buy' || (l.kind === 'ma' && l.p > 0 && l.p <= cur));
+  const refRows = levels.filter((l) => l.kind === 'ref');
+  const curLevel = levels.find((l) => l.kind === 'cur');
 
   const mas = ([['MA20', stock.ma20], ['MA60', stock.ma60], ['MA120', stock.ma120]] as [string, number | undefined][])
     .filter(([, v]) => (v || 0) > 0)
@@ -289,29 +296,61 @@ export default function DetailOverview({
           )}
         </article>
 
-        {/* 가격 지도 */}
+        {/* 가격 지도 — 2열 (매도·저항 | 매수·지지), 가운데 현재가·평단 피벗 */}
         {levels.length > 1 && (
           <article className={`${styles.card} ${styles.ladderCard}`}>
             <div>
               <h2 className={styles.cardTitle}>가격 지도</h2>
-              <p className={styles.sub}>현재가 위는 매도·저항, 아래는 추가 매수 지점 · 오른쪽은 현재가에서의 거리</p>
+              <p className={styles.sub}>왼쪽은 매도·저항, 오른쪽은 추가 매수·지지 · 숫자는 현재가에서의 거리</p>
             </div>
-            <div className={styles.ladder}>
-              <span className={styles.ladderLine} aria-hidden="true" />
-              {levels.map((l, i) => (
-                <div
-                  key={`${l.kind}-${l.label}-${i}`}
-                  className={`${styles.ladderRow} ${l.kind === 'cur' ? styles.ladderCur : l.tag === '조건 충족' ? styles.ladderHit : ''}`}
-                >
-                  <span className={`${styles.ladderPrice} ${styles['lp_' + l.kind]}`}>{fmt(l.p)}</span>
-                  <span className={styles.ladderDotCell}><span className={`${styles.ladderDot} ${styles['ld_' + l.kind]}`} /></span>
-                  <span className={styles.ladderLabel}>
-                    <span className={styles.ladderText}>{l.label}</span>
-                    {l.tag && <span className={l.kind === 'buy' ? styles.tagBuy : styles.tagSell}>{l.tag}</span>}
-                  </span>
-                  <span className={l.p > cur ? styles.sell : styles.buy}>{l.kind === 'cur' ? '' : distLabel(l.p)}</span>
+
+            {/* 현재가·평단 피벗 */}
+            <div className={styles.mapPivot}>
+              {curLevel && (
+                <div className={styles.pivotCur}>
+                  <span className={styles.pivotLabel}>현재가</span>
+                  <span className={styles.pivotPrice}>{fmt(curLevel.p)}</span>
+                </div>
+              )}
+              {refRows.map((r, i) => (
+                <div key={`ref-${i}`} className={styles.pivotRef}>
+                  <span className={styles.pivotLabel}>{r.label}</span>
+                  <span className={styles.pivotRefPrice}>{fmt(r.p)}</span>
+                  {hasCur && <span className={r.p > cur ? styles.sell : styles.buy}>{distLabel(r.p)}</span>}
                 </div>
               ))}
+            </div>
+
+            {/* 2열 */}
+            <div className={styles.mapCols}>
+              <div className={styles.mapCol}>
+                <div className={`${styles.mapColHead} ${styles.mapHeadSell}`}>매도 · 저항</div>
+                {sellCol.length === 0 && <div className={styles.mapEmpty}>—</div>}
+                {sellCol.map((l, i) => (
+                  <div key={`s-${i}`} className={`${styles.mapRow} ${l.tag ? styles.mapRowTag : ''}`}>
+                    <span className={`${styles.mapPrice} ${styles['lp_' + l.kind]}`}>{fmt(l.p)}</span>
+                    <span className={styles.mapLabel}>
+                      <span className={styles.ladderText}>{l.label}</span>
+                      {l.tag && <span className={styles.tagSell}>{l.tag}</span>}
+                    </span>
+                    <span className={styles.sell}>{distLabel(l.p)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className={styles.mapCol}>
+                <div className={`${styles.mapColHead} ${styles.mapHeadBuy}`}>매수 · 지지</div>
+                {buyCol.length === 0 && <div className={styles.mapEmpty}>—</div>}
+                {buyCol.map((l, i) => (
+                  <div key={`b-${i}`} className={`${styles.mapRow} ${l.tag === '조건 충족' ? styles.ladderHit : l.tag ? styles.mapRowTag : ''}`}>
+                    <span className={`${styles.mapPrice} ${styles['lp_' + l.kind]}`}>{fmt(l.p)}</span>
+                    <span className={styles.mapLabel}>
+                      <span className={styles.ladderText}>{l.label}</span>
+                      {l.tag && <span className={styles.tagBuy}>{l.tag}</span>}
+                    </span>
+                    <span className={styles.buy}>{distLabel(l.p)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </article>
         )}
