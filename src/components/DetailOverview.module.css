@@ -225,7 +225,8 @@
   min-width: 0;
 }
 
-.maAbove { background: var(--sellTint); }
+/* MA가 현재가 위 = 도달하려면 상승 → 차트 관례상 빨강 */
+.maAbove { background: var(--buyTint); }
 
 .maLabel,
 .maGap {
@@ -233,8 +234,8 @@
   color: var(--muted);
 }
 
-.maAbove .maLabel { color: var(--sell); font-weight: 600; }
-.maAbove .maGap { color: var(--sell); }
+.maAbove .maLabel { color: var(--gain); font-weight: 600; }
+.maAbove .maGap { color: var(--gain); }
 
 /* 가격 지도 */
 .ladder {
@@ -357,8 +358,9 @@
   border-bottom: 1px solid var(--border);
   margin-bottom: 3px;
 }
-.mapHeadSell { color: var(--sell); }
-.mapHeadBuy { color: var(--buy); }
+/* 가격지도는 호가창/차트 관례: 위(상승·저항)=빨강, 아래(하락·지지)=파랑 */
+.mapHeadSell { color: var(--gain); }
+.mapHeadBuy { color: var(--loss); }
 .mapEmpty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
 
 .mapRow {

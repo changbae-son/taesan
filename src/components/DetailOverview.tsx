@@ -316,7 +316,7 @@ export default function DetailOverview({
                 <div key={`ref-${i}`} className={styles.pivotRef}>
                   <span className={styles.pivotLabel}>{r.label}</span>
                   <span className={styles.pivotRefPrice}>{fmt(r.p)}</span>
-                  {hasCur && <span className={r.p > cur ? styles.sell : styles.buy}>{distLabel(r.p)}</span>}
+                  {hasCur && <span className={r.p >= cur ? styles.gain : styles.loss}>{distLabel(r.p)}</span>}
                 </div>
               ))}
             </div>
@@ -328,12 +328,12 @@ export default function DetailOverview({
                 {sellCol.length === 0 && <div className={styles.mapEmpty}>—</div>}
                 {sellCol.map((l, i) => (
                   <div key={`s-${i}`} className={`${styles.mapRow} ${l.tag ? styles.mapRowTag : ''}`}>
-                    <span className={`${styles.mapPrice} ${styles['lp_' + l.kind]}`}>{fmt(l.p)}</span>
+                    <span className={`${styles.mapPrice} ${l.p > cur ? styles.gain : l.p < cur ? styles.loss : ''}`}>{fmt(l.p)}</span>
                     <span className={styles.mapLabel}>
                       <span className={styles.ladderText}>{l.label}</span>
                       {l.tag && <span className={styles.tagSell}>{l.tag}</span>}
                     </span>
-                    <span className={styles.sell}>{distLabel(l.p)}</span>
+                    <span className={l.p >= cur ? styles.gain : styles.loss}>{distLabel(l.p)}</span>
                   </div>
                 ))}
               </div>
@@ -342,12 +342,12 @@ export default function DetailOverview({
                 {buyCol.length === 0 && <div className={styles.mapEmpty}>—</div>}
                 {buyCol.map((l, i) => (
                   <div key={`b-${i}`} className={`${styles.mapRow} ${l.tag === '조건 충족' ? styles.ladderHit : l.tag ? styles.mapRowTag : ''}`}>
-                    <span className={`${styles.mapPrice} ${styles['lp_' + l.kind]}`}>{fmt(l.p)}</span>
+                    <span className={`${styles.mapPrice} ${l.p > cur ? styles.gain : l.p < cur ? styles.loss : ''}`}>{fmt(l.p)}</span>
                     <span className={styles.mapLabel}>
                       <span className={styles.ladderText}>{l.label}</span>
                       {l.tag && <span className={styles.tagBuy}>{l.tag}</span>}
                     </span>
-                    <span className={styles.buy}>{distLabel(l.p)}</span>
+                    <span className={l.p >= cur ? styles.gain : styles.loss}>{distLabel(l.p)}</span>
                   </div>
                 ))}
               </div>
