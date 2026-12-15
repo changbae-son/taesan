@@ -32,18 +32,18 @@
 .topRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 10px;
   align-items: stretch;
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 18px 20px;
+  border-radius: 14px;
+  padding: 13px 15px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -103,12 +103,12 @@
 .posGrid {
   margin: 0;
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 .orderStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* 넓은 포지션 카드에선 지표를 한 줄(최대 4열)로 펼쳐 줄 수를 줄임 */
-.posGrid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px 16px; }
+.posGrid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; }
 
 .orderStats dt,
 .posGrid dt {
@@ -150,11 +150,11 @@
 
 .checklist {
   margin: 0;
-  padding: 12px 14px;
+  padding: 9px 12px;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   border-radius: 12px;
   background: var(--bg);
   font-size: 13px;
@@ -184,7 +184,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 12px;
+  padding: 9px 11px;
   border-radius: 12px;
   background: var(--surface2);
   min-width: 0;
@@ -208,22 +208,22 @@
 .maBlock {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   border-top: 1px solid var(--border);
-  padding-top: 12px;
+  padding-top: 9px;
 }
 
 .maGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .maBox,
 .maAbove {
   display: flex;
   flex-direction: column;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--surface2);
   font-size: 14px;
