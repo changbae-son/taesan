@@ -213,6 +213,8 @@
 
 .btn:hover { background: var(--surface2); }
 
+.btnBellOn { border-color: var(--accent); color: var(--accent); }
+
 .btnPrimary {
   border-color: var(--accent);
   background: var(--accent);
