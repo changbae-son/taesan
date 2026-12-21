@@ -7629,6 +7629,81 @@ export const diagPlansConsistency = functions
     });
   });
 
+// ─── 매수 차수 뭉침 진단 (읽기전용) ───
+//   증상: 실제 매수 체결일이 N개인데 buyPlans의 filled 차수가 그보다 적음(대주산업형).
+//   원인: 종목이 매수 trade 유입 전 잔고로 생성 → "1차=평단 단일" 폴백이 굳고,
+//     일일 동기화는 당일 체결 있을 때만 재매핑 → 과거 분할매수가 1차로 남음.
+//   ※ 쓰기 없음. buyPlans/trades만 읽어 비교.
+export const diagStageCollapse = functions
+  .region("asia-northeast3")
+  .runWith({timeoutSeconds: 120})
+  .https.onRequest((req, res) => {
+    corsHandler(req, res, async () => {
+      try {
+        const stocksSnap = await db.collection("stocks").get();
+        const collapsed: any[] = [];
+        const missingDateOnly: any[] = [];
+        let okCount = 0;
+        let noBuyTradeCount = 0;
+
+        for (const doc of stocksSnap.docs) {
+          const s = doc.data() as any;
+          const name = s.name;
+          if (!name) continue;
+
+          const tradesSnap = await db.collection("trades").where("stockName", "==", name).get();
+          const buyDates = new Set<string>();
+          tradesSnap.forEach((d) => {
+            const t = d.data() as any;
+            if (t.type === "buy" && t.date) buyDates.add(String(t.date));
+          });
+          const distinctBuyDates = buyDates.size;
+
+          const buyPlans: any[] = Array.isArray(s.buyPlans) ? s.buyPlans : [];
+          const filledLevels = buyPlans.filter((b) => b.filled).length;
+          const filledNoDate = buyPlans.filter((b) => b.filled && !b.filledDate).length;
+
+          if (distinctBuyDates === 0) { noBuyTradeCount++; continue; }
+
+          const base = {
+            docId: doc.id,
+            name,
+            code: s.code || "",
+            totalQuantity: Number(s.totalQuantity) || 0,
+            avgPrice: Number(s.avgPrice) || 0,
+            distinctBuyDates,
+            filledLevels,
+            filledNoDate,
+            buyDates: Array.from(buyDates).sort(),
+          };
+
+          if (distinctBuyDates > filledLevels && distinctBuyDates >= 2) {
+            collapsed.push(base);
+          } else if (filledNoDate > 0) {
+            missingDateOnly.push(base);
+          } else {
+            okCount++;
+          }
+        }
+
+        collapsed.sort((a, b) => (b.distinctBuyDates - b.filledLevels) - (a.distinctBuyDates - a.filledLevels));
+
+        res.json({
+          success: true,
+          totalStocks: stocksSnap.size,
+          okCount,
+          noBuyTradeCount,
+          collapsedCount: collapsed.length,
+          missingDateOnlyCount: missingDateOnly.length,
+          collapsed,
+          missingDateOnly,
+        });
+      } catch (error: any) {
+        res.status(500).json({success: false, error: error.message});
+      }
+    });
+  });
+
 // ═══════════════════════════════════════════════════════════════
 // 방안 B: 매도 trade 라운드+슬롯 태깅 (근본적 중복 차단)
 // ═══════════════════════════════════════════════════════════════
