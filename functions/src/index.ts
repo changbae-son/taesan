@@ -7039,10 +7039,161 @@ export const healthCheckCron = functions
       msg += `미분류 매도: 오늘 ${todayUnmapped}건 / 전체 ${totalUnmapped >= 0 ? totalUnmapped : "?"}건`;
       if (todayUnmapped > 0) msg += ` — 종목상세에서 분류 필요`;
       if (failToday > 0) msg += `\n⚠️ 텔레그램 발송실패(오늘): ${failToday}건`;
-      await sendTelegram(msg);
+      // ✅ 20:10 저녁 마감(eveningFullSyncCron)이 정식 일일 리포트.
+      //   16:10은 장중 안전망 — 자동보정은 계속 돌되, 이상 0건이면 텔레그램 생략(중복 알림 방지).
+      if (r.totalIssues > 0) {
+        await sendTelegram(msg);
+      } else {
+        console.log(`[healthCheck/16:10] 이상 0건 — 텔레그램 생략 (20:10 마감 리포트로 대체)`);
+      }
     } catch (e: any) {
       console.error(`[healthCheck] 실패: ${e.message}`);
       await sendTelegram(`⚠️ 태산 일일점검 실행 실패: ${e.message}`);
+    }
+  });
+
+// ─── 저녁 마감 전량 동기화 (평일 20:10 KST) ───
+//   NXT 애프터마켓(~20:00) 종료 후 그날 전체 체결을 자동 반영 → 수동 "키움 동기화" 불필요.
+//   kiwoomAutoSync는 09:00~15:50만 돌아 시간외·NXT 체결(16:00~20:00)을 놓침 → 이 cron이 마감 처리.
+//   순서: ① 오늘 trade 백필(시간외·NXT 포함) → ② 전 종목 reconcile(차수·슬롯 재매핑)
+//        → ③ 잔고·평단 키움 보정 → ④ 매도/매수 갭 보정 → ⑤ 헬스체크 → ⑥ 텔레그램 "마감 리포트"(항상)
+//   ※ 평단=키움 buy_uv 정본 유지(재계산 안 함). 백필은 dedup이라 15:40 백필과 겹쳐도 새 체결만 추가.
+export const eveningFullSyncCron = functions
+  .region("asia-northeast3")
+  .runWith({vpcConnector: "kiwoom-connector", vpcConnectorEgressSettings: "ALL_TRAFFIC", timeoutSeconds: 540, memory: "512MB"})
+  .pubsub.schedule("10 20 * * 1-5")
+  .timeZone("Asia/Seoul")
+  .onRun(async () => {
+    const kst = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Seoul"}));
+    const today = `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, "0")}-${String(kst.getDate()).padStart(2, "0")}`;
+    const todayApi = today.replace(/-/g, "");
+    try {
+      // ① 오늘 trade 백필 (시간외·NXT 체결 포함) — 수동 "키움 데이터 받기" 대체
+      let backfillSaved = 0; let backfillFetched = 0;
+      try {
+        const config = await getKiwoomConfig();
+        const token = await getAccessToken(config);
+        const todayTrades = await fetchTradeHistory(config, token, todayApi, todayApi);
+        backfillFetched = todayTrades.length;
+        backfillSaved = await saveKiwoomTradesBackfill(todayTrades);
+        await db.collection("settings").doc("lastTradeBackfill").set({
+          date: today, savedCount: backfillSaved, fetchedCount: backfillFetched,
+          timestamp: Date.now(), source: "eveningFullSync20:10",
+        });
+        console.log(`[저녁동기화/20:10] 백필 ${backfillSaved}/${backfillFetched}건 (date=${today})`);
+      } catch (e: any) {
+        console.warn(`[저녁동기화/20:10] 백필 실패: ${e.message}`);
+      }
+
+      // ② 전 종목 reconcile — 새 체결을 차수·매도슬롯에 매핑 (trades 정본)
+      let reconciledChanged = 0;
+      try {
+        const snap = await db.collection("stocks").get();
+        for (const doc of snap.docs) {
+          const nm = (doc.data() as any).name;
+          if (!nm) continue;
+          try {
+            const r = await reconcileStockPlans(nm);
+            if (r.updated) reconciledChanged++;
+          } catch (e: any) {
+            console.warn(`[저녁동기화/reconcile] ${nm} 실패: ${e.message}`);
+          }
+        }
+        console.log(`[저녁동기화/20:10] reconcile 변경 ${reconciledChanged}종목`);
+      } catch (e: any) {
+        console.warn(`[저녁동기화/20:10] reconcile 전체 실패: ${e.message}`);
+      }
+
+      // ③ 잔고·평단 키움 보정
+      let fixedCount = 0; let fixedNames: string[] = [];
+      try {
+        const fixed = await runHoldingsTruth(true);
+        fixedCount = Number(fixed.mismatchCount) || 0;
+        fixedNames = (fixed.mismatches || []).map((m: any) => m.name).slice(0, 6);
+      } catch (e: any) {
+        console.warn(`[저녁동기화/holdingsTruth] 실패: ${e.message}`);
+      }
+
+      // ④ 매도 갭 + 매수 갭 자동 보정
+      let gapFixed = 0; let gapNames: string[] = []; let dupFixed = 0; let dupNames: string[] = [];
+      try {
+        const g = await runSellGapFix(todayApi, true);
+        gapFixed = Number(g.gapFixed) || 0;
+        gapNames = (g.fixes || []).map((f: any) => f.name).slice(0, 5);
+        dupFixed = Number(g.dupFixed) || 0;
+        dupNames = (g.dupFixes || []).map((f: any) => f.name).slice(0, 5);
+      } catch (e: any) {
+        console.warn(`[저녁동기화/매도갭] 실패: ${e.message}`);
+      }
+      let buyGapFixed = 0; let buyGapNames: string[] = [];
+      try {
+        const gb = await runBuyGapFix(todayApi, true);
+        const bd = Number(gb.buyDupFixed) || 0;
+        const bg = Number(gb.buyGapFixed) || 0;
+        buyGapFixed = bd + bg;
+        buyGapNames = [...(gb.buyDupFixes || []), ...(gb.buyFixes || [])].map((f: any) => f.name).slice(0, 5);
+      } catch (e: any) {
+        console.warn(`[저녁동기화/매수갭] 실패: ${e.message}`);
+      }
+
+      // ⑤ 헬스체크
+      const r = await runHealthCheck();
+
+      // ⑥ 오늘 매매 요약
+      let buyCnt = 0; let buyQty = 0; let sellCnt = 0; let sellQty = 0; let todayUnmapped = 0;
+      try {
+        const todaySnap = await db.collection("trades").where("date", "==", today).get();
+        todaySnap.forEach((doc) => {
+          const t = doc.data() as any;
+          const q = Number(t.quantity) || 0;
+          if (t.type === "buy") { buyCnt++; buyQty += q; } else if (t.type === "sell") {
+            sellCnt++; sellQty += q;
+            if (t.sellSlot === "unmapped") todayUnmapped++;
+          }
+        });
+      } catch (e: any) { console.warn(`[저녁동기화/요약] 실패: ${e.message}`); }
+      let totalUnmapped = -1;
+      try {
+        const unSnap = await db.collection("trades").where("sellSlot", "==", "unmapped").get();
+        totalUnmapped = unSnap.size;
+      } catch (e: any) { console.warn(`[저녁동기화/미분류] 실패: ${e.message}`); }
+
+      // ⑦ 텔레그램 "저녁 마감 리포트" (항상 발송 — 정식 일일 리포트)
+      let msg = r.totalIssues <= 0
+        ? `<b>🌙 태산 저녁 마감 — 정합 정상</b>\n`
+        : `<b>🌙⚠️ 태산 저녁 마감 — 이상 ${r.totalIssues}건</b>\n`;
+      msg += `<i>${today} 20:10 · ${r.checkedStocks}종목 · 시간외·NXT 반영</i>\n\n`;
+      if (r.balanceIssues?.length) {
+        msg += `<b>잔고 불일치 ${r.balanceIssues.length}</b>\n`;
+        for (const b of r.balanceIssues.slice(0, 8)) msg += `· ${b.name}: sys ${b.sys} ≠ 키움 ${b.kiwoom}\n`;
+      }
+      if (r.avgIssues?.length) {
+        msg += `<b>평단 불일치 ${r.avgIssues.length}</b>\n`;
+        for (const a of r.avgIssues.slice(0, 8)) msg += `· ${a.name}: ${a.sys} ≠ ${a.kiwoom}\n`;
+      }
+      if (r.slotConflicts?.length) {
+        msg += `<b>슬롯 충돌 ${r.slotConflicts.length}</b>\n`;
+        for (const c of r.slotConflicts.slice(0, 8)) msg += `· ${c.key}\n`;
+      }
+      if (r.sellQtyIssues?.length) {
+        msg += `<b>매도수량 불일치 ${r.sellQtyIssues.length}</b> (최근 7일)\n`;
+        for (const q of r.sellQtyIssues.slice(0, 8)) {
+          msg += `· ${q.name} ${q.date}: 저장 ${q.saved} vs 키움 kt7 ${q.kt7}/ka72 ${q.ka72} (${q.kind})\n`;
+        }
+      }
+      if (r.totalIssues > 0) msg += `\n`;
+      msg += `오늘 매매: 매수 ${buyCnt}건 ${buyQty.toLocaleString()}주 · 매도 ${sellCnt}건 ${sellQty.toLocaleString()}주\n`;
+      msg += `신규 백필: ${backfillSaved}건${backfillFetched ? ` (조회 ${backfillFetched})` : ""}\n`;
+      msg += `차수 재매핑: ${reconciledChanged}종목\n`;
+      msg += `자동보정: ${fixedCount}종목${fixedNames.length ? ` (${fixedNames.join(", ")})` : ""}\n`;
+      msg += `매도갭 보정: 부족 ${gapFixed}건${gapNames.length ? ` (${gapNames.join(", ")})` : ""} · 중복 ${dupFixed}건${dupNames.length ? ` (${dupNames.join(", ")})` : ""}\n`;
+      msg += `매수갭 보정: ${buyGapFixed}건${buyGapNames.length ? ` (${buyGapNames.join(", ")})` : ""}\n`;
+      msg += `미분류 매도: 오늘 ${todayUnmapped}건 / 전체 ${totalUnmapped >= 0 ? totalUnmapped : "?"}건`;
+      if (todayUnmapped > 0) msg += ` — 종목상세에서 분류 필요`;
+      await sendTelegram(msg);
+    } catch (e: any) {
+      console.error(`[저녁동기화/20:10] 실패: ${e.message}`);
+      await sendTelegram(`🌙⚠️ 태산 저녁 마감 동기화 실행 실패: ${e.message}`);
     }
   });
 
