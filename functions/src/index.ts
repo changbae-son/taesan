@@ -7067,6 +7067,26 @@ export const eveningFullSyncCron = functions
     const kst = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Seoul"}));
     const today = `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, "0")}-${String(kst.getDate()).padStart(2, "0")}`;
     const todayApi = today.replace(/-/g, "");
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const isRateLimited = (m: string) => /유량|1700|허용된\s*(API\s*)?요청/.test(m || "");
+    // 키움 유량(1700) 초과 시 백오프 재시도. 최종 실패해도 null 반환(비치명) → 리포트는 발송.
+    const withKiwoomRetry = async <T>(label: string, fn: () => Promise<T>): Promise<T | null> => {
+      for (let a = 1; a <= 3; a++) {
+        try {
+          return await fn();
+        } catch (e: any) {
+          const em = String(e?.message || e);
+          if (a < 3 && isRateLimited(em)) {
+            console.warn(`[저녁동기화/${label}] 유량 초과 — ${a * 4}s 후 재시도 (${a}/2)`);
+            await sleep(a * 4000);
+            continue;
+          }
+          console.warn(`[저녁동기화/${label}] 실패: ${em}`);
+          return null;
+        }
+      }
+      return null;
+    };
     try {
       // ① 오늘 trade 백필 (시간외·NXT 체결 포함) — 수동 "키움 데이터 받기" 대체
       let backfillSaved = 0; let backfillFetched = 0;
@@ -7104,40 +7124,27 @@ export const eveningFullSyncCron = functions
         console.warn(`[저녁동기화/20:10] reconcile 전체 실패: ${e.message}`);
       }
 
-      // ③ 잔고·평단 키움 보정
-      let fixedCount = 0; let fixedNames: string[] = [];
-      try {
-        const fixed = await runHoldingsTruth(true);
-        fixedCount = Number(fixed.mismatchCount) || 0;
-        fixedNames = (fixed.mismatches || []).map((m: any) => m.name).slice(0, 6);
-      } catch (e: any) {
-        console.warn(`[저녁동기화/holdingsTruth] 실패: ${e.message}`);
-      }
+      // ③ 잔고·평단 키움 보정 (유량 재시도)
+      await sleep(2500); // 백필 kt00007 직후 kt00005 유량 회복 간격
+      const fixed = await withKiwoomRetry("holdingsTruth", () => runHoldingsTruth(true));
+      const fixedCount = fixed ? (Number(fixed.mismatchCount) || 0) : 0;
+      const fixedNames: string[] = fixed ? (fixed.mismatches || []).map((m: any) => m.name).slice(0, 6) : [];
 
-      // ④ 매도 갭 + 매수 갭 자동 보정
-      let gapFixed = 0; let gapNames: string[] = []; let dupFixed = 0; let dupNames: string[] = [];
-      try {
-        const g = await runSellGapFix(todayApi, true);
-        gapFixed = Number(g.gapFixed) || 0;
-        gapNames = (g.fixes || []).map((f: any) => f.name).slice(0, 5);
-        dupFixed = Number(g.dupFixed) || 0;
-        dupNames = (g.dupFixes || []).map((f: any) => f.name).slice(0, 5);
-      } catch (e: any) {
-        console.warn(`[저녁동기화/매도갭] 실패: ${e.message}`);
-      }
-      let buyGapFixed = 0; let buyGapNames: string[] = [];
-      try {
-        const gb = await runBuyGapFix(todayApi, true);
-        const bd = Number(gb.buyDupFixed) || 0;
-        const bg = Number(gb.buyGapFixed) || 0;
-        buyGapFixed = bd + bg;
-        buyGapNames = [...(gb.buyDupFixes || []), ...(gb.buyFixes || [])].map((f: any) => f.name).slice(0, 5);
-      } catch (e: any) {
-        console.warn(`[저녁동기화/매수갭] 실패: ${e.message}`);
-      }
+      // ④ 매도 갭 + 매수 갭 자동 보정 (유량 재시도)
+      await sleep(2500);
+      const g = await withKiwoomRetry("매도갭", () => runSellGapFix(todayApi, true));
+      const gapFixed = g ? (Number(g.gapFixed) || 0) : 0;
+      const gapNames: string[] = g ? (g.fixes || []).map((f: any) => f.name).slice(0, 5) : [];
+      const dupFixed = g ? (Number(g.dupFixed) || 0) : 0;
+      const dupNames: string[] = g ? (g.dupFixes || []).map((f: any) => f.name).slice(0, 5) : [];
+      await sleep(2500);
+      const gb = await withKiwoomRetry("매수갭", () => runBuyGapFix(todayApi, true));
+      const buyGapFixed = gb ? ((Number(gb.buyDupFixed) || 0) + (Number(gb.buyGapFixed) || 0)) : 0;
+      const buyGapNames: string[] = gb ? [...(gb.buyDupFixes || []), ...(gb.buyFixes || [])].map((f: any) => f.name).slice(0, 5) : [];
 
-      // ⑤ 헬스체크
-      const r = await runHealthCheck();
+      // ⑤ 헬스체크 (유량 재시도, 실패해도 리포트는 발송)
+      await sleep(2500);
+      const r = await withKiwoomRetry("healthCheck", () => runHealthCheck());
 
       // ⑥ 오늘 매매 요약
       let buyCnt = 0; let buyQty = 0; let sellCnt = 0; let sellQty = 0; let todayUnmapped = 0;
@@ -7159,29 +7166,33 @@ export const eveningFullSyncCron = functions
       } catch (e: any) { console.warn(`[저녁동기화/미분류] 실패: ${e.message}`); }
 
       // ⑦ 텔레그램 "저녁 마감 리포트" (항상 발송 — 정식 일일 리포트)
-      let msg = r.totalIssues <= 0
-        ? `<b>🌙 태산 저녁 마감 — 정합 정상</b>\n`
-        : `<b>🌙⚠️ 태산 저녁 마감 — 이상 ${r.totalIssues}건</b>\n`;
-      msg += `<i>${today} 20:10 · ${r.checkedStocks}종목 · 시간외·NXT 반영</i>\n\n`;
-      if (r.balanceIssues?.length) {
+      //   r=null(헬스체크 유량초과로 실패)이어도 백필·reconcile·보정 결과는 발송.
+      const issues = r ? (Number(r.totalIssues) || 0) : -1;
+      let msg = !r
+        ? `<b>🌙 태산 저녁 마감 — 동기화 반영 (헬스체크 유량초과로 생략)</b>\n`
+        : issues <= 0
+          ? `<b>🌙 태산 저녁 마감 — 정합 정상</b>\n`
+          : `<b>🌙⚠️ 태산 저녁 마감 — 이상 ${issues}건</b>\n`;
+      msg += `<i>${today} 20:10 · ${r ? r.checkedStocks : "?"}종목 · 시간외·NXT 반영</i>\n\n`;
+      if (r?.balanceIssues?.length) {
         msg += `<b>잔고 불일치 ${r.balanceIssues.length}</b>\n`;
         for (const b of r.balanceIssues.slice(0, 8)) msg += `· ${b.name}: sys ${b.sys} ≠ 키움 ${b.kiwoom}\n`;
       }
-      if (r.avgIssues?.length) {
+      if (r?.avgIssues?.length) {
         msg += `<b>평단 불일치 ${r.avgIssues.length}</b>\n`;
         for (const a of r.avgIssues.slice(0, 8)) msg += `· ${a.name}: ${a.sys} ≠ ${a.kiwoom}\n`;
       }
-      if (r.slotConflicts?.length) {
+      if (r?.slotConflicts?.length) {
         msg += `<b>슬롯 충돌 ${r.slotConflicts.length}</b>\n`;
         for (const c of r.slotConflicts.slice(0, 8)) msg += `· ${c.key}\n`;
       }
-      if (r.sellQtyIssues?.length) {
+      if (r?.sellQtyIssues?.length) {
         msg += `<b>매도수량 불일치 ${r.sellQtyIssues.length}</b> (최근 7일)\n`;
         for (const q of r.sellQtyIssues.slice(0, 8)) {
           msg += `· ${q.name} ${q.date}: 저장 ${q.saved} vs 키움 kt7 ${q.kt7}/ka72 ${q.ka72} (${q.kind})\n`;
         }
       }
-      if (r.totalIssues > 0) msg += `\n`;
+      if (issues > 0) msg += `\n`;
       msg += `오늘 매매: 매수 ${buyCnt}건 ${buyQty.toLocaleString()}주 · 매도 ${sellCnt}건 ${sellQty.toLocaleString()}주\n`;
       msg += `신규 백필: ${backfillSaved}건${backfillFetched ? ` (조회 ${backfillFetched})` : ""}\n`;
       msg += `차수 재매핑: ${reconciledChanged}종목\n`;
