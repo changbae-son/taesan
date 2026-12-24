@@ -1,0 +1,36 @@
+# main에 머지(push)되면 화면(Firebase Hosting)만 자동 배포한다.
+# 서버 함수(functions)는 배포하지 않는다. 함수 배포는 지금처럼 직접 한다.
+# 필요한 GitHub 비밀값: FIREBASE_SERVICE_ACCOUNT_TEASAN_F4C17 (서비스 계정 JSON 키 전체)
+name: Firebase Hosting 자동 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Actions 탭에서 손으로 다시 돌릴 수 있게
+
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEASAN_F4C17 }}
+          projectId: teasan-f4c17
+          channelId: live
