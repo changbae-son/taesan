@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import AppNav from './components/AppNav';
 import StockList from './components/StockList';
 import StockDetail from './components/StockDetail';
@@ -16,6 +16,7 @@ import { useTrades } from './hooks/useTrades';
 import { useSnapshots } from './hooks/useSnapshots';
 import { useToast } from './hooks/useToast';
 import { useFeatureFlags } from './hooks/useFeatureFlags';
+import { usePriceAlerts } from './hooks/usePriceAlerts';
 import type { TabType } from './types';
 import './App.css';
 
@@ -66,6 +67,20 @@ export default function App() {
     setSelectedStockId(id);
     changeTab('detail');
   };
+
+  // 브라우저 화면 알림 (앱을 열어 둔 동안 목표가 도달 시)
+  const showAlertToast = useCallback((msg: string) => showToast(msg, 6000), [showToast]);
+  const openStockFromAlert = useCallback((id: string) => {
+    setSelectedStockId(id);
+    window.location.hash = 'detail';
+    setActiveTab('detail');
+  }, []);
+  const priceAlerts = usePriceAlerts({
+    stocks,
+    watchItems,
+    onInApp: showAlertToast,
+    onOpenStock: openStockFromAlert,
+  });
 
   const handleAddStock = async (name: string) => {
     // ✅ 룰B 기준점 자동 전달: 같은 이름의 Watchlist 항목이 있으면 peakPrice/code 함께 저장
@@ -132,6 +147,9 @@ export default function App() {
         onSelectStock={handleSelectStock}
         synced={synced}
         creditTabEnabled={!!featureFlags.creditTabEnabled}
+        alertsOn={priceAlerts.enabled}
+        alertPermission={priceAlerts.permission}
+        onToggleAlerts={priceAlerts.toggle}
       />
 
       <div className="main">

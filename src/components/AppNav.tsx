@@ -3,6 +3,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { Stock, TabType, WatchItem } from '../types';
 import { watchCounts, marketStatus } from '../utils/watchStatus';
+import type { AlertPermission } from '../hooks/usePriceAlerts';
 import styles from './AppNav.module.css';
 
 // ─────────────────────────────────────────────────────────────
@@ -20,6 +21,9 @@ interface Props {
   onSelectStock: (id: string) => void;
   synced: boolean;
   creditTabEnabled: boolean;
+  alertsOn: boolean;
+  alertPermission: AlertPermission;
+  onToggleAlerts: () => void;
 }
 
 interface SyncInfo {
@@ -58,11 +62,14 @@ const IconWrench = () => (
 const IconPlus = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 );
+const IconBell = ({ off }: { off?: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />{off && <path d="m3 3 18 18" />}</svg>
+);
 const IconSearch = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 );
 
-export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStock, onSelectStock, synced, creditTabEnabled }: Props) {
+export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStock, onSelectStock, synced, creditTabEnabled, alertsOn, alertPermission, onToggleAlerts }: Props) {
   // ── 장 상태 (1분마다 갱신) ──
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -157,6 +164,13 @@ export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStoc
     finish(8000);
   };
   const busy = kStatus === 'loading';
+
+  // ── 화면 알림 버튼 안내 ──
+  const alertTitle = alertsOn
+    ? alertPermission === 'granted'
+      ? '화면 알림 켜짐 — 앱을 열어 둔 동안 목표가 도달 시 알림 (누르면 끄기)'
+      : '화면 알림 켜짐 — 이 브라우저는 알림 권한이 없어 앱 안 메시지로 알림 (누르면 끄기)'
+    : '화면 알림 꺼짐 — 누르면 켜기 (매수 기준가·매도 목표가·관심종목 진입가 도달 시)';
 
   // ── 종목 추가 ──
   const [showAdd, setShowAdd] = useState(false);
@@ -336,6 +350,9 @@ export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStoc
             <div className={styles.deskOnly}>{searchBox('nav-search')}</div>
             <button type="button" className={styles.iconBtnMobile} aria-label="종목 검색" aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
               <IconSearch />
+            </button>
+            <button type="button" className={alertsOn ? `${styles.btn} ${styles.btnBellOn}` : styles.btn} onClick={onToggleAlerts} aria-pressed={alertsOn} aria-label={alertsOn ? '화면 알림 끄기' : '화면 알림 켜기'} title={alertTitle}>
+              <IconBell off={!alertsOn} /><span className={styles.btnText}>{alertsOn ? '알림 켜짐' : '알림 꺼짐'}</span>
             </button>
             <button type="button" className={styles.btn} onClick={handleKiwoomSync} disabled={busy} aria-label="키움 동기화" title={`키움 체결·보유 데이터 받기\n${syncTitle}`}>
               <IconSync /><span className={styles.btnText}>{busy ? '처리 중…' : '키움 동기화'}</span>
