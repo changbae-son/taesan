@@ -50,6 +50,20 @@ function getFirstBuyQty(stock: Stock): number {
   return 0;
 }
 
+// 1차(최초) 매수일. 종목 상세의 1차 매수일과 같은 기준: 매매일지 첫 매수일 → 없으면 1차 체결일
+//   보유 중이 아니면 null, 보유 중인데 날짜 기록이 없으면 '' (다른 날짜로 추정하지 않음)
+function getFirstBuyDate(stock: Stock, trades: Trade[]): string | null {
+  if ((stock.totalQuantity || 0) <= 0) return null;
+  const norm = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || '');
+  const dates = trades
+    .filter((t) => t.stockName === stock.name && t.type === 'buy' && t.date)
+    .map((t) => norm(t.date))
+    .sort();
+  if (dates.length > 0) return dates[0];
+  const first = (stock.buyPlans || []).find((b) => b.level === 1);
+  return first?.filled ? norm(first.filledDate) : '';
+}
+
 function getGroup(stock: Stock): GroupKey {
   if (stock.buySignal === 'signal') return 'signal';
   if (stock.buySignal === 'passed') return 'passed';
@@ -59,6 +73,7 @@ function getGroup(stock: Stock): GroupKey {
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
 const sg = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}%`;
+const shortDate = (d: string) => d.slice(2, 10).replace(/-/g, '.'); // 2025-11-03 → 25.11.03
 const man = (n: number) => {
   if (n <= 0) return '-';
   if (n >= 1e8) return `${(n / 1e8).toFixed(1)}억`;
@@ -80,6 +95,7 @@ interface Row {
   pl: number | null;
   firstAmt: number;
   firstQty: number;
+  firstDate: string | null; // 1차 매수일 (YYYY-MM-DD, ''=날짜 미상, null=미보유)
   isRuleB: boolean;
   creditLabel: string | null;
   incomplete: boolean;
@@ -167,6 +183,7 @@ function buildRow(stock: Stock, trades: Trade[], creditPositionsEnabled: boolean
     pl,
     firstAmt: getFirstBuyAmt(stock),
     firstQty: getFirstBuyQty(stock),
+    firstDate: getFirstBuyDate(stock, trades),
     isRuleB: nextBuyRule === 'B' || !!stock.ruleBActive,
     creditLabel,
     incomplete: checkIncomplete(stock, trades),
@@ -347,6 +364,12 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
     if (r.group === 'passed') return <span className={styles.statusNeutral}>신호 지남</span>;
     if (r.inSell) return <span className={styles.statusSell}>매도 도달</span>;
     return <span className={styles.statusNeutral}>{r.qty > 0 ? '보유' : '관찰'}</span>;
+  };
+
+  const firstBuyDate = (r: Row) => {
+    if (r.firstDate === null) return null;
+    if (!r.firstDate) return <span className={styles.firstDateNone} title="1차 매수일 기록이 없습니다">날짜 미상</span>;
+    return <span className={styles.firstDate} title={`1차 매수일 ${r.firstDate}`}>{shortDate(r.firstDate)}</span>;
   };
 
   const candleText = (c: number | null) =>
@@ -689,7 +712,10 @@ export default function StockList({ stocks, trades, watchItems = [], onSelect, o
                                   <span className={styles.code}>{r.code}</span>
                                   {badges(r)}
                                 </span>
-                                {statusChip(r)}
+                                <span className={styles.cardStatus}>
+                                  {firstBuyDate(r)}
+                                  {statusChip(r)}
+                                </span>
                               </div>
                               <div className={styles.cardPriceRow}>
                                 <span className={styles.cardPrice}>

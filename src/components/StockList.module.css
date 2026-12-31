@@ -648,6 +648,30 @@
   text-overflow: ellipsis;
 }
 
+/* 카드가 좁으면 코드·배지가 다음 줄로 내려가 날짜·상태와 겹치지 않는다 */
+.cardTop { align-items: flex-start; }
+
+.cardTop .cardName {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.cardStatus {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.firstDate,
+.firstDateNone {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.firstDate { font-weight: 700; }
+.firstDateNone { color: var(--muted); }
+
 .cardPriceRow {
   display: flex;
   align-items: baseline;
