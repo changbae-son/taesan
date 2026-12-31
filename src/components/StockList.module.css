@@ -649,6 +649,8 @@
 }
 
 /* 카드가 좁으면 코드·배지가 다음 줄로 내려가 날짜·상태와 겹치지 않는다 */
+.cardTop { align-items: flex-start; }
+
 .cardTop .cardName {
   flex-wrap: wrap;
   gap: 2px 6px;
