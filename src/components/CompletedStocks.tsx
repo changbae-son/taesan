@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Stock, Trade, TrashedStock } from '../types';
+import { serverFetch } from '../firebase';
 import TrashModal from './TrashModal';
 import styles from './CompletedStocks.module.css';
 
@@ -160,7 +161,7 @@ export default function CompletedStocks({ stocks, trades, onDelete, onSelect, tr
   const callReentry = async (stockName: string, action: string, extra?: any) => {
     setBusy(stockName);
     try {
-      const res = await fetch(REENTRY_API, {
+      const res = await serverFetch(REENTRY_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ stockName, action, ...extra }),

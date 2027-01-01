@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { Stock, WatchItem } from '../types';
+import { serverFetch } from '../firebase';
 import { watchState, type WatchGroup } from '../utils/watchStatus';
 import styles from './Watchlist.module.css';
 
@@ -146,7 +147,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
     // 라이브 마스터(stockCodesList) 우선 — 사명변경·신규상장 즉시 반영. 실패 시 정적 파일로 폴백.
     const load = async () => {
       try {
-        const res = await fetch(`https://asia-northeast3-teasan-f4c17.cloudfunctions.net/stockCodesList?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await serverFetch(`https://asia-northeast3-teasan-f4c17.cloudfunctions.net/stockCodesList?t=${Date.now()}`, { cache: 'no-store' });
         const data = (await res.json()) as [string, string, string][];
         if (Array.isArray(data) && data.length > 0) {
           stockListRef.current = data;
@@ -294,7 +295,7 @@ export default function Watchlist({ items, stocks = [], onAdd, onRemove, onUpdat
     setRefreshing(true);
     setRefreshMsg('가격 업데이트 중...');
     try {
-      const res = await fetch(
+      const res = await serverFetch(
         'https://asia-northeast3-teasan-f4c17.cloudfunctions.net/watchlistRefresh',
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
       );

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, serverFetch } from '../firebase';
 import type { Stock, TabType, WatchItem } from '../types';
 import { watchCounts, marketStatus } from '../utils/watchStatus';
 import type { AlertPermission } from '../hooks/usePriceAlerts';
@@ -110,7 +110,7 @@ export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStoc
       const threeMonthsAgo = new Date();
       threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
       const startDate = threeMonthsAgo.toISOString().slice(0, 10).replace(/-/g, '');
-      const res = await fetch(
+      const res = await serverFetch(
         'https://asia-northeast3-teasan-f4c17.cloudfunctions.net/kiwoomSync',
         {
           method: 'POST',
@@ -140,8 +140,8 @@ export default function AppNav({ activeTab, onTab, stocks, watchItems, onAddStoc
     setKMsg('매매갭 검사·보정 중...');
     try {
       const [sellRes, buyRes] = await Promise.all([
-        fetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/sellGapFix?apply=true').then((r) => r.json()),
-        fetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/buyGapFix?apply=true').then((r) => r.json()),
+        serverFetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/sellGapFix?apply=true').then((r) => r.json()),
+        serverFetch('https://asia-northeast3-teasan-f4c17.cloudfunctions.net/buyGapFix?apply=true').then((r) => r.json()),
       ]);
       if (sellRes.success || buyRes.success) {
         setKStatus('success');

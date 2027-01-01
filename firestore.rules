@@ -1,0 +1,29 @@
+rules_version = '2';
+// 허용 목록(access/{이메일})에 있는 구글 계정만 읽고 쓴다. 적지 않은 경로는 모두 막힌다.
+// 서버 함수(관리자 권한)와 예약 동기화는 이 규칙의 영향을 받지 않는다.
+// 허용 목록은 Firebase 콘솔에서만 바꿀 수 있다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function allowed() {
+      return verified()
+        && exists(/databases/$(database)/documents/access/$(request.auth.token.email));
+    }
+
+    match /access/{email} {
+      allow get: if verified() && request.auth.token.email == email;
+    }
+    match /stocks/{id}       { allow read, write: if allowed(); }
+    match /stocks_trash/{id} { allow read, write: if allowed(); }
+    match /trades/{id}       { allow read, write: if allowed(); }
+    match /snapshots/{id}    { allow read, write: if allowed(); }
+    match /watchlist/{id}    { allow read, write: if allowed(); }
+    // 키움 연동 화면: 키 보기·저장
+    match /settings/kiwoom { allow get, write: if allowed(); }
+    match /settings/{id} {
+      allow get: if allowed() && id in ['lastAutoSync', 'lastManualSync', 'lastSync', 'featureFlags'];
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, serverFetch } from '../firebase';
+import { AccountRow } from './AuthGate';
 import styles from './KiwoomSettings.module.css';
 
 // Cloud Functions 리전 URL
@@ -80,7 +81,7 @@ export default function KiwoomSettings() {
     setSyncMsg('키움 데이터 수신 중...');
 
     try {
-      const res = await fetch(`${FUNCTIONS_BASE}/kiwoomSync`, {
+      const res = await serverFetch(`${FUNCTIONS_BASE}/kiwoomSync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -115,6 +116,7 @@ export default function KiwoomSettings() {
   return (
     <div className={styles.container}>
       <h3 className={styles.title}>키움증권 API 연동</h3>
+      <AccountRow />
 
       <div className={styles.infoBox}>
         <p><strong>연동 구조:</strong> 웹앱 → Firebase Cloud Functions(고정IP) → 키움 REST API → Firestore</p>

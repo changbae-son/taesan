@@ -10,6 +10,7 @@ import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import fetch from "node-fetch";
 import cors = require("cors");
+import {createHash, timingSafeEqual} from "crypto";
 
 // JB Trader Web 브릿지 — 별도 파일로 격리 (태산 로직과 무관)
 // 같은 VPC connector / 정적 IP를 공유. 키와 Auth 토큰만 분리.
@@ -38,7 +39,53 @@ admin.initializeApp();
 const db = admin.firestore();
 // undefined 값을 자동으로 무시 (Firestore에 저장하지 않음) - 안전망
 db.settings({ignoreUndefinedProperties: true});
-const corsHandler = cors({origin: true});
+const allowCors = cors({origin: true});
+
+// ─── 호출 계정 확인 ───
+// 이 파일의 모든 HTTP 함수는 corsHandler 를 거치므로 여기서 한 번에 막는다.
+// (jb-bridge.ts 는 jb-s-web 토큰을 따로 확인하고, 예약 작업은 HTTP 를 거치지 않아 영향 없음)
+//   1) 웹앱: Authorization: Bearer <태산 로그인 토큰> + Firestore access/{이메일} 문서가 있는 계정
+//   2) 점검 명령(curl): X-Ops-Key 헤더 = settings/ops_key 문서의 key (문서가 없으면 사용 불가)
+async function isAllowedCaller(req: functions.https.Request): Promise<boolean> {
+  const bearer = /^Bearer\s+(.+)$/.exec(String(req.headers.authorization || ""));
+  if (bearer) {
+    try {
+      const user = await admin.auth().verifyIdToken(bearer[1]);
+      if (!user.email || user.email_verified !== true) return false;
+      return (await db.collection("access").doc(user.email).get()).exists;
+    } catch {
+      return false;
+    }
+  }
+  const opsKey = String(req.headers["x-ops-key"] || "");
+  if (opsKey) {
+    const saved = String((await db.collection("settings").doc("ops_key").get()).data()?.key || "");
+    const a = createHash("sha256").update(opsKey).digest();
+    const b = createHash("sha256").update(saved).digest();
+    return saved.length >= 32 && timingSafeEqual(a, b);
+  }
+  return false;
+}
+
+function corsHandler(
+  req: functions.https.Request,
+  res: functions.Response,
+  handler: () => unknown,
+): void {
+  allowCors(req, res, async () => {
+    let allowed = false;
+    try {
+      allowed = await isAllowedCaller(req);
+    } catch (e: any) {
+      console.error("[계정 확인] 오류:", e.message);
+    }
+    if (!allowed) {
+      res.status(401).json({success: false, error: "로그인이 필요합니다. 태산 화면을 새로고침해 다시 로그인해 주세요."});
+      return;
+    }
+    await handler();
+  });
+}
 
 // ─── 키움 REST API 설정 ───
 interface KiwoomConfig {

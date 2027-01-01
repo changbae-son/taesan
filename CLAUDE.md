@@ -40,6 +40,14 @@ npx firebase deploy --only functions --force --project teasan-f4c17
 - 라운드 범위는 `[thisBuy, nextBuy)` (매수 당일 매도 포함). 프론트·백엔드가 같아야 한다
 - 룰B N차 기준가 = [referencePeakDate ~ 마지막 체결 매수일] 장중 최저가 × 0.9. `runRuleBTracker`가 `bottomPrice`를 소유
 
+## 로그인·권한
+
+- 화면은 구글 로그인 + 허용 목록(Firestore `access/{이메일}` 문서)이 있어야 열린다. 목록은 Firebase 콘솔에서만 바꾼다. 공개 저장소이므로 이메일·키·계좌번호를 코드에 적지 않는다
+- 데이터 차단은 `firestore.rules`가 한다. **새 컬렉션이나 설정 문서를 프론트에서 읽거나 쓰면 규칙에도 추가**하고 `npx firebase deploy --only firestore:rules --project teasan-f4c17`
+- 프론트에서 서버 함수를 부를 때는 `fetch` 대신 `serverFetch`(`src/firebase.ts`)를 쓴다. 로그인 토큰이 붙는다
+- `functions/src/index.ts`의 HTTP 함수는 반드시 `corsHandler(req, res, ...)`로 감싼다. 여기서 호출 계정을 확인한다 (없으면 401)
+- 진단 엔드포인트를 curl로 부를 때는 `-H "X-Ops-Key: $TAESAN_OPS_KEY"`가 필요하다. 값은 Firestore `settings/ops_key` 문서의 `key`(32자 이상)와 같아야 한다
+
 ## 배포 규칙 (실제 사고 이력 있음)
 
 - 공유 함수(`reconcileStockPlans`, `collectSlot`, `computeSellTags`, dedup 등)를 고치면 **functions 전체 배포**. 일부만 배포하면 함수마다 다른 규칙으로 돈다

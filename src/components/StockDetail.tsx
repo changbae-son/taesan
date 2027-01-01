@@ -9,6 +9,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import type { Stock, Trade, Snapshot } from '../types';
+import { serverFetch } from '../firebase';
 import { recalcStock } from '../hooks/useStocks';
 import { useFeatureFlags } from '../hooks/useFeatureFlags';
 import styles from './StockDetail.module.css';
@@ -233,7 +234,7 @@ export default function StockDetail({
         avgPrice: newAvg,
         totalQuantity: newTotalQty,
       };
-      const res = await fetch(MANUAL_BUY_EDIT_API, {
+      const res = await serverFetch(MANUAL_BUY_EDIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -305,7 +306,7 @@ export default function StockDetail({
       return;
     }
     try {
-      const res = await fetch(APPLY_SPLIT_MERGE_API, {
+      const res = await serverFetch(APPLY_SPLIT_MERGE_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -356,7 +357,7 @@ export default function StockDetail({
 
     setPersistBusy(true);
     try {
-      const res = await fetch(APPLY_SPLIT_MERGE_API, {
+      const res = await serverFetch(APPLY_SPLIT_MERGE_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -394,7 +395,7 @@ export default function StockDetail({
     )) return;
     setPersistBusy(true);
     try {
-      const res = await fetch(REVERT_CORPORATE_ACTION_API, {
+      const res = await serverFetch(REVERT_CORPORATE_ACTION_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ stockName: local.name, actionId }),
@@ -566,7 +567,7 @@ export default function StockDetail({
           consumedTradeIds: Array.isArray(m.consumedTradeIds) ? m.consumedTradeIds : [],
         },
       }));
-      const res = await fetch(MANUAL_SELL_EDIT_API, {
+      const res = await serverFetch(MANUAL_SELL_EDIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -665,7 +666,7 @@ export default function StockDetail({
     if (local.code) {
       setPeakSaving(true);
       try {
-        await fetch(
+        await serverFetch(
           `https://asia-northeast3-teasan-f4c17.cloudfunctions.net/ruleBTrackerNow?code=${encodeURIComponent(local.code.replace(/^A/, ''))}`,
           { method: 'POST', headers: { 'Content-Length': '0' } }
         );
@@ -811,7 +812,7 @@ export default function StockDetail({
       }
       setRetagBusy(true);
       try {
-        const res = await fetch(SPLIT_SLOT_API, {
+        const res = await serverFetch(SPLIT_SLOT_API, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json; charset=utf-8' },
           body: JSON.stringify({
@@ -901,7 +902,7 @@ export default function StockDetail({
     if (![5, 10, 15, 20, 25].includes(percent)) return;
     setRetagBusy(true);
     try {
-      const res = await fetch(RETAG_SELLS_API, {
+      const res = await serverFetch(RETAG_SELLS_API, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tradeIds: [t.id], toSlot: `+${percent}%` }),
       });
@@ -932,7 +933,7 @@ export default function StockDetail({
     }
     setRetagBusy(true);
     try {
-      const res = await fetch(RETAG_SELLS_API, {
+      const res = await serverFetch(RETAG_SELLS_API, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tradeIds: [t.id], toSlot: `MA${ma}`, insertAfter }),
       });
@@ -997,7 +998,7 @@ export default function StockDetail({
     if (hasSplit) { alert('부분 분배된 매도는 먼저 분배를 해제한 뒤 이동하세요.'); return; }
     setRetagBusy(true);
     try {
-      const res = await fetch(RETAG_SELLS_API, {
+      const res = await serverFetch(RETAG_SELLS_API, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tradeIds: ids, toSlot }),
       });
@@ -1061,7 +1062,7 @@ export default function StockDetail({
     if (splits.length < 2) { alert('2개 이상으로 나눠주세요 (다른 차수 또는 같은 차수에 쉼표로 13,13). 1개면 일반 이동을 쓰세요.'); return; }
     setDistributeBusy(true);
     try {
-      const res = await fetch(SET_SELL_SPLIT_API, {
+      const res = await serverFetch(SET_SELL_SPLIT_API, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tradeId: t.id, splits }),
       });
@@ -1244,7 +1245,7 @@ export default function StockDetail({
     //   (구식 stock 편집은 derive가 trade 태그 기준 재생성하며 되돌렸음 → MA로 재합쳐짐)
     setRetagBusy(true);
     try {
-      const res = await fetch(SPLIT_SLOT_API, {
+      const res = await serverFetch(SPLIT_SLOT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -1287,7 +1288,7 @@ export default function StockDetail({
     }
     setRetagBusy(true);
     try {
-      const res = await fetch(MANUAL_SELL_EDIT_API, {
+      const res = await serverFetch(MANUAL_SELL_EDIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -1316,7 +1317,7 @@ export default function StockDetail({
     // ✅ 단일진실: trade.sellSlotSplit으로 MA→원래 수익차수 복원 (전량)
     setRetagBusy(true);
     try {
-      const res = await fetch(SPLIT_SLOT_API, {
+      const res = await serverFetch(SPLIT_SLOT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
